@@ -350,7 +350,7 @@ export function buildOutskirts({ W, G, root, addLight, act, circ, groundY }) {
     // the owl that keeps you company
     const ow = owl(root); ow.g.position.set(bx + 0.2, by + 2.45, bz + 1.2); ow.g.rotation.y = -Math.PI / 2;
     upd((t) => { if (ow.head) ow.head.rotation.y = Math.sin(t * 0.3) * 0.9; });
-    act(bx + 0.4, bz, 2.4, 'sit', () => { G.sitAt(bx + 0.02, bz + 0.25, Math.PI / 2, 0.45); G.cozy = { t: 0, shot: 0, st: 0, jump: true }; Sound.purr && Sound.purr(); }, { py: 2.0, when: () => !G.player.seat });
+    act(bx + 0.4, bz, 2.4, 'sit', () => { G.sitAt(bx + 0.02, bz + 0.25, Math.PI / 2, 0.45); G.cozy = { t: 0, shot: 0, st: 0, jump: true }; G.cozyVidStart && G.cozyVidStart(); Sound.purr && Sound.purr(); }, { py: 2.0, when: () => !G.player.seat });
     G.cozyHome = { x: bx, z: bz, y: by, fx, fz };
   }
 

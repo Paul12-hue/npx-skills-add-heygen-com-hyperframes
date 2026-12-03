@@ -6,6 +6,7 @@ import { Fox } from './chars.js';
 import { Particles, V3 } from './build.js';
 import { buildVillage, walkY, zMin, STREET } from './world.js';
 import { buildRoom, ROOM } from './rooms.js';
+import { setupCozyVideo } from './cozyvid.js';
 
 const canvas = document.getElementById('c');
 const touch = matchMedia('(pointer: coarse)').matches;
@@ -58,7 +59,7 @@ G.hearts = new Particles(outdoor, 160, false, shapeTex((x) => { x.beginPath(); x
 G.notes = new Particles(outdoor, 120, false, shapeTex((x) => { x.beginPath(); x.ellipse(22, 46, 11, 8, -0.4, 0, 7); x.stroke(); x.fill(); x.fillRect(29, 10, 5, 36); x.beginPath(); x.moveTo(31, 10); x.quadraticCurveTo(50, 14, 48, 30); x.lineTo(44, 28); x.quadraticCurveTo(44, 20, 31, 18); x.fill(); }));
 G.love = (x, y, z, n = 6) => { for (let i = 0; i < n; i++) setTimeout(() => G.hearts.emit({ x: x + (Math.random() - 0.5) * 0.4, y, z: z + (Math.random() - 0.5) * 0.4, vx: (Math.random() - 0.5) * 0.3, vy: 0.7 + Math.random() * 0.3, life: 1.8, size: 0.2 + Math.random() * 0.08, col: [1, 0.45, 0.5], jitter: 0.6 }), i * 120); };
 G.tune = (x, y, z, n = 6) => { for (let i = 0; i < n; i++) setTimeout(() => G.notes.emit({ x: x + (Math.random() - 0.5) * 0.3, y, z, vx: (Math.random() - 0.5) * 0.5, vy: 0.5 + Math.random() * 0.3, life: 2.2, size: 0.2, col: [1, 0.9, 0.55], jitter: 0.8 }), i * 260); };
-const W = buildVillage(outdoor, G); G.W = W; G.cam = camera;
+const W = buildVillage(outdoor, G); G.W = W; G.cam = camera; setupCozyVideo(G);
 
 // light pool: a few real point lights handed to the nearest glowing things
 const POOL = [];
@@ -245,7 +246,7 @@ function updateCamera(dt) {
   // the fireside film: slow drifting shots while the fox sits in the cosy nook
   if (G.cozy && !room) {
     const C = G.cozy, seat = pl.seat;
-    if (!seat || seat.mode === 'out') { G.cozy = null; G.fadeTarget = 0; snapCam = true; document.body.classList.remove('cozy'); }
+    if (!seat || seat.mode === 'out') { G.cozy = null; G.fadeTarget = 0; snapCam = true; document.body.classList.remove('cozy'); G.cozyVidStop && G.cozyVidStop(); }
     else if (seat.mode === 'sat') {
       document.body.classList.add('cozy');
       const shots = G.cozyShots, S = shots[C.shot % shots.length];
@@ -460,7 +461,7 @@ function frame(now) {
   updateCamera(dt);
 
   // ---- audio
-  Sound.update(dt, { song: room ? room.song || room.kind : G.cozy && G.cozySong ? G.cozySong : 'out', indoor: !!room, fire: fireAmt, musicVol: room ? 0.55 : G.cozy ? 0.5 : 0.32, windMul: room ? 0.6 : 0.8 + G.wind * 0.4 });
+  Sound.update(dt, { song: room ? room.song || room.kind : G.cozy && G.cozySong ? G.cozySong : 'out', indoor: !!room, fire: fireAmt, musicVol: room ? 0.55 : G.cozy ? (G.cozyVid && G.cozyVid.playing ? 0 : 0.5) : 0.32, windMul: room ? 0.6 : 0.8 + G.wind * 0.4 });
 
   // ---- render
   G.fade = approach(G.fade, G.fadeTarget, 2.2, dt);
