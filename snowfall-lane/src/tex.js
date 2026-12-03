@@ -197,20 +197,9 @@ export const T = {
   noise() {
     return canvasTex('noise', 256, 256, (g, w, h) => {
       const id = g.createImageData(w, h), r = rng(5);
-      // soft value noise; blurred by hand (Safari ignores canvas filters), wrapping so it tiles
-      let a = new Float32Array(w * h * 3), b = new Float32Array(w * h * 3);
-      for (let i = 0; i < a.length; i++) a[i] = r() * 255;
-      const R = 2, n = 2 * R + 1;
-      for (let pass = 0; pass < 3; pass++) for (const horiz of [true, false]) {
-        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) {
-          let sum = 0;
-          for (let k = -R; k <= R; k++) { const xx = horiz ? (x + k + w) % w : x, yy = horiz ? y : (y + k + h) % h; sum += a[(yy * w + xx) * 3 + c]; }
-          b[(y * w + x) * 3 + c] = sum / n;
-        }
-        [a, b] = [b, a];
-      }
-      for (let i = 0, j = 0; i < id.data.length; i += 4, j += 3) { for (let c = 0; c < 3; c++) id.data[i + c] = a[j + c]; id.data[i + 3] = 255; }
+      for (let i = 0; i < id.data.length; i += 4) { id.data[i] = r() * 255; id.data[i + 1] = r() * 255; id.data[i + 2] = r() * 255; id.data[i + 3] = 255; }
       g.putImageData(id, 0, 0);
+      g.filter = 'blur(2px)'; g.drawImage(g.canvas, 0, 0);
     }, { linear: true });
   },
   // window glass seen from outside: warm room with curtains, or dark night reflections
