@@ -111,6 +111,7 @@ export class Fox {
       for (const l of this.legs) l.rotation.x = k * 0.6;
       this.body.rotation.z = Math.sin(poseT * 10) * 0.08 * k;
     } else this.body.rotation.z = 0;
+    if (pose === 'eat') { aR = -2.3 + Math.abs(Math.sin(poseT * 9)) * 0.25; aL = -1.0; headX = 0.12 + Math.sin(poseT * 14) * 0.05; }
     if (pose === 'gaze') { headX = -0.55; aL = aR = 0.15; } // looking up, tongue out for snowflakes
     if (pose === 'push') { aL = aR = -1.2; this.body.rotation.x = 0.35; const p = poseT * 9; for (let i = 0; i < 4; i++) this.legs[i].rotation.x = Math.sin(p + (i % 2) * Math.PI) * 0.5; }
     if (pose === 'toss') { aR = -1.0 - Math.sin(Math.min(1, poseT * 2) * Math.PI) * 1.4; aL = -0.6; }

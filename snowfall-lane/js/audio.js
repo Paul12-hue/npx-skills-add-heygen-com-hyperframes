@@ -99,7 +99,8 @@ const Sound = {
     }
     this.room.gain.setTargetAtTime(st.indoor ? 0.05 : 0, t, 0.4);
     // music: soft, a touch louder inside
-    this.music.gain.setTargetAtTime(st.musicVol || 0, t, 1.2);
+    if (st.song) this.setSong(st.song);
+    this.music.gain.setTargetAtTime((st.musicVol || 0) * (this._duckT > t ? 0.12 : 1), t, this._duckT > t ? 0.3 : 1.2);
     if (t > this._musicT - 0.2) this._musicBar();
     for (const k in this.loops) { const L = this.loops[k]; L.g.gain.setTargetAtTime(L.target, t, 0.25); }
   },
@@ -322,8 +323,34 @@ const Sound = {
     if (!this.ready) return; const t = this.ctx.currentTime;
     for (let i = 0; i < 4; i++) this._tone(t + i * 0.11, { f: 880 - i * 40, glide: 1000 - i * 40, dur: 0.08, vol: 0.03, type: 'triangle' });
   },
+  whistle() { // toy train toot
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    for (const [d, f] of [[0, 1180], [0.32, 1180]]) { this._tone(t + d, { f, dur: 0.26, vol: 0.035, type: 'triangle', att: 0.03 }); this._tone(t + d, { f: f * 1.26, dur: 0.26, vol: 0.025, type: 'triangle', att: 0.03 }); this._noiseHit(t + d, { f: 2400, q: 2, dur: 0.25, vol: 0.03 }); }
+  },
+  boing() {
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    const o = this._tone(t, { f: 180, glide: 520, dur: 0.35, vol: 0.06, type: 'triangle' }); void o;
+    this._tone(t + 0.05, { f: 300, glide: 900, dur: 0.25, vol: 0.02 });
+  },
+  whirr(sec = 1.5) {
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    for (let i = 0; i < sec * 14; i++) this._noiseHit(t + i / 14, { f: 900 + i * 10, q: 3, dur: 0.04, vol: 0.05 * (1 - i / (sec * 14)) });
+  },
+  wuff() {
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    for (const d of [0, 0.22]) { this._tone(t + d, { f: 220, glide: 140, dur: 0.12, vol: 0.06, type: 'sawtooth' }); this._noiseHit(t + d, { f: 500, q: 1, dur: 0.1, vol: 0.06 }); }
+  },
+  munch() {
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    for (let i = 0; i < 5; i++) this._noiseHit(t + i * 0.16 + Math.random() * 0.04, { f: 1500 + Math.random() * 800, q: 1.5, dur: 0.05, vol: 0.07 });
+  },
+  wish() { // a pebble's wish: a soft harp glissando up
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    [67, 71, 74, 79, 83, 86, 91].forEach((n, i) => this._tone(t + i * 0.08, { f: 440 * Math.pow(2, (n - 69) / 12), dur: 1.4, vol: 0.04, type: 'triangle', verb: 0.6 }));
+  },
   musicBox() {
     if (!this.ready) return 0;
+    this.duck(9.5);
     const t = this.ctx.currentTime + 0.05;
     const tune = [[0, 76], [1, 79], [2, 84], [3, 83], [4, 79], [5, 76], [6, 77], [8, 74], [9, 77], [10, 81], [11, 79], [12, 76], [13, 72], [14, 74], [16, 76], [17, 79], [18, 84], [19, 86], [20, 84], [21, 81], [22, 79], [24, 77], [25, 76], [26, 74], [27, 72], [28, 72]];
     const beat = 0.3;
@@ -365,32 +392,72 @@ const Sound = {
     }
     L.target = target;
   },
-  // generative, gentle accompaniment: soft chords and the odd celesta note
+  // ---- music: one old carol per place, scheduled a bar ahead
+  setSong(name) { if (!SONGS[name]) name = 'out'; if (this._songName !== name) { this._songName = name; this._nextSong = name; } },
+  duck(sec) { if (this.ready) this._duckT = this.ctx.currentTime + sec; },
+  _voice(t, f, { type = 'sine', vol = 0.05, att = 0.005, dur = 0.5, sus = false, dest, det = 0, lp = 0, vib = 0 }) {
+    const ctx = this.ctx, o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + att);
+    if (sus) { g.gain.setValueAtTime(vol, t + att + dur * 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + att + dur + 0.18); }
+    else g.gain.exponentialRampToValueAtTime(0.0001, t + att + dur);
+    let n = o; if (lp) { const fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = lp; o.connect(fl); n = fl; }
+    n.connect(g); g.connect(dest);
+    const end = t + att + dur + 0.25;
+    if (vib) { const l = ctx.createOscillator(); l.frequency.value = 5.2; const lg = ctx.createGain(); lg.gain.value = vib; l.connect(lg); lg.connect(o.detune); l.start(t); l.stop(end); }
+    o.start(t); o.stop(end);
+  },
+  _inst(kind, t, f, d, dest, det) {
+    const V = (o) => this._voice(t, o.f || f, Object.assign({ dest, det }, o));
+    if (kind === 'celesta') { V({ vol: 0.055, dur: Math.max(d, 0.5) + 0.5 }); V({ f: f * 4, vol: 0.012, dur: 0.25 }); V({ f: f * 2, vol: 0.01, dur: 0.6 }); }
+    else if (kind === 'musicbox') { V({ vol: 0.06, dur: 1.5 }); V({ f: f * 3.01, vol: 0.016, dur: 0.3 }); }
+    else if (kind === 'reed') { V({ type: 'square', lp: 1500, vol: 0.022, att: 0.03, dur: d * 0.92, sus: true, vib: 9 }); V({ vol: 0.02, att: 0.03, dur: d * 0.92, sus: true }); }
+    else if (kind === 'flute') { V({ vol: 0.05, att: 0.07, dur: d * 0.95, sus: true, vib: 12 }); V({ type: 'triangle', f: f * 2, vol: 0.005, att: 0.07, dur: d * 0.9, sus: true }); }
+    else if (kind === 'glock') { V({ f: f * 2, vol: 0.045, dur: 0.55 }); V({ f: f * 2 * 2.76, vol: 0.01, dur: 0.15 }); }
+    else if (kind === 'harp') { V({ type: 'triangle', lp: 2600, vol: 0.03, dur: 1.3 }); }
+    else if (kind === 'pad') { V({ type: 'triangle', lp: 800, vol: 0.03, att: 0.4, dur: d, sus: true }); }
+    else if (kind === 'bass') { V({ type: 'triangle', lp: 700, vol: 0.075, dur: 0.45 }); }
+    else if (kind === 'tuba') { V({ type: 'sawtooth', lp: 420, vol: 0.05, att: 0.02, dur: 0.28, sus: true }); }
+    else if (kind === 'stab') { V({ type: 'triangle', lp: 1800, vol: 0.022, dur: 0.2 }); }
+  },
   _musicBar() {
-    const t = this._musicT, ctx = this.ctx;
-    const prog = [[53, 57, 60, 64], [50, 57, 60, 65], [46, 53, 58, 62], [48, 55, 60, 64], [53, 57, 60, 65], [45, 52, 57, 60], [46, 53, 57, 62], [48, 52, 58, 64]];
-    const ch = prog[this._bar % prog.length];
-    const bar = 4.2;
-    ch.forEach((n, i) => {
-      const f = 440 * Math.pow(2, (n - 69) / 12);
-      const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = f; o.detune.value = (Math.random() - 0.5) * 8;
-      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
-      const g = ctx.createGain(); const st = t + i * 0.12;
-      g.gain.setValueAtTime(0.0001, st); g.gain.linearRampToValueAtTime(i === 0 ? 0.07 : 0.04, st + 0.6); g.gain.exponentialRampToValueAtTime(0.0001, st + bar + 0.8);
-      o.connect(lp); lp.connect(g); g.connect(this.musicIn);
-      o.start(st); o.stop(st + bar + 1);
-    });
-    const scale = [72, 74, 76, 77, 79, 81, 84];
-    const k = Math.random() < 0.7 ? 2 + (Math.random() * 3 | 0) : 0;
-    for (let i = 0; i < k; i++) {
-      const n = pick(Math.random, scale) + (ch[1] % 12 === 2 ? -1 : 0);
-      const f = 440 * Math.pow(2, (n - 69) / 12), st = t + 0.5 + i * (0.6 + Math.random() * 0.5);
-      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
-      const g = ctx.createGain(); this._env(g, st, 0.004, 0.05, 1.8);
-      o.connect(g); g.connect(this.musicIn);
-      o.start(st); o.stop(st + 2);
+    const ctx = this.ctx, now = ctx.currentTime;
+    if (this._nextSong || !this._song) {
+      if (this._bus) { const old = this._bus; old.gain.setTargetAtTime(0, now, 0.3); setTimeout(() => old.disconnect(), 8000); }
+      this._bus = ctx.createGain(); this._bus.connect(this.musicIn);
+      this._song = SONGS[this._nextSong || this._songName || 'out']; this._nextSong = null; this._bar = 0;
+      this._musicT = now + 0.7;
     }
+    const S = this._song, B = S.beat, t0 = this._musicT, bi = this._bar % S.bars, bus = this._bus;
+    const chord = CH[S.ch[bi]], b0 = bi * S.bar, b1 = b0 + S.bar;
+    const mf = (n) => 440 * Math.pow(2, (n - 69) / 12);
+    const wow = (tt) => Math.sin(tt * 2.1) * 6 + Math.sin(tt * 0.37) * 5; // a worn record
+    const at = (beat) => t0 + (beat + (S.swing && Math.abs((beat % 1) - 0.5) < 0.01 ? S.swing : 0)) * B;
+    const mel = { sleigh: 'celesta', lullaby: 'musicbox', oompah: 'reed', carol: 'flute', toy: 'glock' }[S.style];
+    for (const e of S.ev) if (e.n && e.at >= b0 && e.at < b1) { const tt = at(e.at - b0); this._inst(mel, tt, mf(e.n), e.d * B, bus, wow(tt)); }
+    const root = mf(chord[0]), tones = chord.slice(1).map(mf), barT = S.bar * B;
+    if (S.style === 'sleigh') {
+      this._inst('bass', t0, root, B, bus, 0); this._inst('bass', at(2), root * 1.5, B, bus, 0);
+      tones.forEach((f) => this._inst('pad', t0, f, barT, bus, wow(t0)));
+      for (let b = 0; b < 4; b += 0.5) this._noiseHit(at(b), { f: 7500, q: 3, dur: b % 1 ? 0.04 : 0.07, vol: b % 1 ? 0.012 : 0.028, dest: bus });
+    } else if (S.style === 'lullaby') {
+      tones.forEach((f) => this._inst('pad', t0, f, barT, bus, wow(t0)));
+      this._inst('bass', t0, root, B, bus, 0);
+      for (let b = 1; b < 3; b++) this._inst('harp', at(b), tones[b % 3] * 2, B, bus, 0);
+    } else if (S.style === 'oompah') {
+      this._inst('tuba', t0, root, B, bus, 0);
+      for (const b of [1, 2]) tones.forEach((f) => this._inst('stab', at(b), f, B, bus, 0));
+    } else if (S.style === 'carol') {
+      tones.forEach((f) => this._inst('pad', t0, f, barT, bus, wow(t0)));
+      this._inst('bass', t0, root, B, bus, 0);
+      for (let k = 0; k < 8; k++) this._inst('harp', at(k * 0.5), tones[k % 3] * (k > 3 ? 2 : 1), B, bus, 0);
+    } else if (S.style === 'toy') {
+      this._inst('bass', t0, root * 2, B, bus, 0); this._inst('bass', at(2), root * 3, B, bus, 0);
+      for (const b of [1, 3]) tones.forEach((f) => this._inst('stab', at(b), f * 2, B, bus, 0));
+      for (let b = 0.5; b < 4; b += 1) this._noiseHit(at(b), { f: 1900, q: 9, dur: 0.03, vol: 0.03, dest: bus });
+    }
+    // the crackle of an old record
+    for (let i = 0; i < 4; i++) if (Math.random() < 0.7) this._noiseHit(t0 + Math.random() * barT, { f: 2500 + Math.random() * 2000, q: 0.8, dur: 0.004, vol: 0.02, dest: bus });
     this._bar++;
-    this._musicT += bar;
+    this._musicT += barT;
   },
 };

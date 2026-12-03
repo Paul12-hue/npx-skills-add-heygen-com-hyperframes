@@ -52,6 +52,12 @@ const moon = new THREE.DirectionalLight('#b8c4ff', 1.1); moon.position.set(-30, 
 }
 G.soft = new Particles(outdoor, 2200, false, T.puff());
 G.glow = new Particles(outdoor, 500, true, T.glow());
+// little hearts and music notes that float up when something is happy
+function shapeTex(draw) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.strokeStyle = 'rgba(40,24,48,0.9)'; x.lineWidth = 4; x.lineJoin = 'round'; draw(x); const t = new THREE.CanvasTexture(c); return t; }
+G.hearts = new Particles(outdoor, 160, false, shapeTex((x) => { x.beginPath(); x.moveTo(32, 54); x.bezierCurveTo(4, 34, 10, 8, 32, 22); x.bezierCurveTo(54, 8, 60, 34, 32, 54); x.stroke(); x.fill(); }));
+G.notes = new Particles(outdoor, 120, false, shapeTex((x) => { x.beginPath(); x.ellipse(22, 46, 11, 8, -0.4, 0, 7); x.stroke(); x.fill(); x.fillRect(29, 10, 5, 36); x.beginPath(); x.moveTo(31, 10); x.quadraticCurveTo(50, 14, 48, 30); x.lineTo(44, 28); x.quadraticCurveTo(44, 20, 31, 18); x.fill(); }));
+G.love = (x, y, z, n = 6) => { for (let i = 0; i < n; i++) setTimeout(() => G.hearts.emit({ x: x + (Math.random() - 0.5) * 0.4, y, z: z + (Math.random() - 0.5) * 0.4, vx: (Math.random() - 0.5) * 0.3, vy: 0.7 + Math.random() * 0.3, life: 1.8, size: 0.2 + Math.random() * 0.08, col: [1, 0.45, 0.5], jitter: 0.6 }), i * 120); };
+G.tune = (x, y, z, n = 6) => { for (let i = 0; i < n; i++) setTimeout(() => G.notes.emit({ x: x + (Math.random() - 0.5) * 0.3, y, z, vx: (Math.random() - 0.5) * 0.5, vy: 0.5 + Math.random() * 0.3, life: 2.2, size: 0.2, col: [1, 0.9, 0.55], jitter: 0.8 }), i * 260); };
 const W = buildVillage(outdoor, G);
 
 // light pool: a few real point lights handed to the nearest glowing things
@@ -89,7 +95,7 @@ function getRoom(kind) {
   }
   return rooms[kind];
 }
-function moveShared(s) { for (const p of POOL) s.add(p.L); s.add(fox.root); s.add(G.soft.points); s.add(G.glow.points); G.soft.clear(); G.glow.clear(); }
+function moveShared(s) { for (const p of POOL) s.add(p.L); s.add(fox.root); for (const P of [G.soft, G.glow, G.hearts, G.notes]) { s.add(P.points); P.clear(); } }
 function transition(fn) {
   if (G.busy) return; G.busy = true; G.fadeTarget = 1;
   setTimeout(() => { fn(); G.fadeTarget = 0; setTimeout(() => { G.busy = false; }, 450); }, 520);
@@ -150,7 +156,15 @@ function findNear() {
 function puffAt(x, z, n) { const y = room ? 0 : walkY(x, z); for (let i = 0; i < n; i++) G.soft.emit({ x: x + (Math.random() - 0.5) * 0.4, y: y + 0.05, z: z + (Math.random() - 0.5) * 0.4, vx: (Math.random() - 0.5) * 1.4, vy: 0.4 + Math.random() * 0.6, vz: (Math.random() - 0.5) * 1.4, grav: -4, drag: 1.2, life: 0.7, size: 0.07, col: [0.95, 0.96, 1], a: 0.8, floor: y + 0.03 }); }
 function act() {
   if (!G.started || G.busy) return;
-  if (near) { near.go(pl); near.flash = 1; }
+  if (!near) return;
+  const a = near, before = pl.pose;
+  a.go(pl); a.flash = 1;
+  if (a.icon === 'door' || a.icon === 'sit') return;
+  // every press gets an answer: the fox reaches out, sparkles pop, the camera looks at the thing
+  if (pl.pose === before && pl.pose !== 'warm') { pl.pose = 'toss'; pl.poseT = 0; pl.poseDur = 0.7; }
+  const gy = room ? 0 : walkY(a.pos.x, a.pos.z), fy = gy + a.py * 0.55, ax = a.at ? a.at.x : a.pos.x, az = a.at ? a.at.z : a.pos.z;
+  for (let i = 0; i < 22; i++) { const an = i / 22 * 6.283; G.glow.emit({ x: ax + Math.cos(an) * 0.15, y: fy, z: az + Math.sin(an) * 0.15, vx: Math.cos(an) * 1.6, vy: (Math.random() - 0.3) * 1.4, vz: Math.sin(an) * 1.6, drag: 3, life: 0.7 + Math.random() * 0.4, size: 0.06, col: [1, 0.85, 0.5] }); }
+  G.focus = { x: ax, y: fy, z: az, t: 2.4 };
 }
 
 // ------------------------------------------------------------ physics
@@ -221,6 +235,11 @@ function updateCamera(dt) {
     tp.y = Math.max(tp.y, walkY(tp.x, tp.z) + 1.2);
     tl = V3(fx0 - Math.sin(yaw) * 1.5 * k, gy + 1.1, fz0 - Math.cos(yaw) * 1.5 * k);
     camera.fov = approach(camera.fov, 52, 20, dt);
+  }
+  if (G.focus && G.focus.t > 0) { // glance at whatever was just touched
+    const f = G.focus; f.t -= dt; const k = Math.min(1, f.t * 1.5) * 0.45;
+    tl.x += (f.x - tl.x) * k; tl.y += (f.y - tl.y) * k; tl.z += (f.z - tl.z) * k;
+    tp.x += (f.x - tp.x) * k * 0.35; tp.z += (f.z - tp.z) * k * 0.35; if (!room) tp.y = Math.max(tp.y, walkY(tp.x, tp.z) + 1.2);
   }
   if (snapCam) { camPos.copy(tp); camLook.copy(tl); snapCam = false; camYaw = camYawT; }
   camPos.lerp(tp, 1 - Math.exp(-dt * 6)); camLook.lerp(tl, 1 - Math.exp(-dt * 8));
@@ -391,13 +410,13 @@ function frame(now) {
     if (Math.random() < dt * 0.05) { const x = pl.x + (Math.random() - 0.5) * 14; for (let i = 0; i < 50; i++) G.soft.emit({ x: x + (Math.random() - 0.5) * 0.8, y: 4.4 + Math.random() * 0.4, z: -4.7, vx: (Math.random() - 0.5) * 0.3, vy: -0.5, vz: 0.6, grav: -7, drag: 0.5, life: 1.8, size: 0.07 + Math.random() * 0.06, col: [0.95, 0.96, 1], floor: 0.05 }); if (Math.abs(x - pl.x) < 9) setTimeout(() => Sound.poof(0.25), 500); }
     G.sky.position.x = camera.position.x * 0.9; G.sky.position.z = camera.position.z * 0.9;
   }
-  G.soft.update(dt, G.wind); G.glow.update(dt, G.wind);
-  for (const m of [G.soft.mat, G.glow.mat, W.bulbs && W.bulbs.mat, room && room.bulbs && room.bulbs.mat]) if (m) m.uniforms.scale.value = G.pointScale;
+  G.soft.update(dt, G.wind); G.glow.update(dt, G.wind); G.hearts.update(dt, 0); G.notes.update(dt, 0);
+  for (const m of [G.soft.mat, G.glow.mat, G.hearts.mat, G.notes.mat, W.bulbs && W.bulbs.mat, room && room.bulbs && room.bulbs.mat]) if (m) m.uniforms.scale.value = G.pointScale;
   updateLights(dt, t);
   updateCamera(dt);
 
   // ---- audio
-  Sound.update(dt, { indoor: !!room, fire: fireAmt, musicVol: room ? 0.55 : 0.32, windMul: room ? 0.6 : 0.8 + G.wind * 0.4 });
+  Sound.update(dt, { song: room ? room.kind : 'out', indoor: !!room, fire: fireAmt, musicVol: room ? 0.55 : 0.32, windMul: room ? 0.6 : 0.8 + G.wind * 0.4 });
 
   // ---- render
   G.fade = approach(G.fade, G.fadeTarget, 2.2, dt);
@@ -425,4 +444,4 @@ document.addEventListener('visibilitychange', () => { if (Sound.ctx) document.hi
 resize();
 G.fade = 1; G.fadeTarget = 0.35;
 requestAnimationFrame(frame);
-G.debug = { collide: (x, z) => collide(x, z), near: () => findNear(), use: () => { near = findNear(); act(); return near && near.icon; } };
+G.debug = { room: () => room, collide: (x, z) => collide(x, z), near: () => findNear(), use: () => { near = findNear(); act(); return near && near.icon; } };

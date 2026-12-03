@@ -200,9 +200,9 @@ const BUILD = {
     // the old dog asleep by the fire: pet it and its tail thumps the floor
     { const d = dog(R.group); d.g.position.set(-3.3, 0.02, -0.7); d.g.rotation.y = 0.35; d.g.scale.setScalar(1.1);
       let wag = 0;
-      R.upd.push((t, dt) => { d.g.children[0].scale.y = 0.25 * (1 + Math.sin(t * 1.4) * 0.06); wag = Math.max(0, wag - dt * 0.4); d.tail.rotation.y = Math.sin(t * 14) * 0.7 * wag; d.ear.rotation.z = Math.sin(t * 0.7) * 0.05; if (Math.random() < dt * 0.15) R.G.soft.emit({ x: -2.6, y: 0.35, z: -0.5, vy: 0.2, life: 1.2, size: 0.12, a: 0.12, col: [1, 1, 1] }); });
+      R.upd.push((t, dt) => { d.g.rotation.z = wag > 0.3 ? Math.sin(t * 9) * 0.1 * wag : 0; d.g.position.y = 0.02 + (wag > 0.6 ? Math.abs(Math.sin(t * 7)) * 0.05 : 0); d.g.children[0].scale.y = 0.25 * (1 + Math.sin(t * 1.4) * 0.06); wag = Math.max(0, wag - dt * 0.4); d.tail.rotation.y = Math.sin(t * 14) * 0.7 * wag; d.ear.rotation.z = Math.sin(t * 0.7) * 0.05; if (Math.random() < dt * 0.15) R.G.soft.emit({ x: -2.6, y: 0.35, z: -0.5, vy: 0.2, life: 1.2, size: 0.12, a: 0.12, col: [1, 1, 1] }); });
       R.circ(-3.2, -0.6, 0.75);
-      R.act(-2.7, 0.3, 1.1, 'paw', () => { wag = 1; Sound.thump(); }, { py: 1.0 }); }
+      R.act(-2.7, 0.3, 1.1, 'paw', () => { wag = 1; Sound.thump(); setTimeout(() => Sound.wuff(), 500); R.G.love(-3.2, 0.8, -0.6, 6); }, { py: 1.0, at: V3(-3.2, 0, -0.6) }); }
     // cookies and milk left on the hearth stool
     { table(B, -1.95, -2.25, 0.5, 0.5, 0.45, MAT.lam(T.wood('#6a4a34', 5)));
       const plate = new THREE.CylinderGeometry(0.2, 0.17, 0.03, 16); tr(plate, -1.95, 0.5, -2.25); B.add(MAT.col('#f0ece4'), plate);
@@ -210,7 +210,7 @@ const BUILD = {
       const cookies = [0, 1, 2].map((i) => part(R.group, new THREE.CylinderGeometry(0.07, 0.07, 0.025, 10), '#c08040', -2.0 + i * 0.07, 0.53 + i * 0.02, -2.2 + (i % 2) * 0.05, 1, 1, 1, 0.006));
       let left = 3;
       R.circ(-1.95, -2.25, 0.4);
-      R.act(-1.95, -1.6, 0.9, 'cup', () => { left--; cookies[left].visible = false; Sound.pop(); for (let i = 0; i < 10; i++) R.G.soft.emit({ x: -1.95, y: 0.55, z: -2.2, vx: (Math.random() - 0.5) * 0.8, vy: 0.6, vz: (Math.random() - 0.5) * 0.8, grav: -6, life: 0.8, size: 0.03, col: [0.75, 0.5, 0.25], floor: 0.02 }); }, { py: 1.2, when: () => left > 0 }); }
+      R.act(-1.95, -1.6, 0.9, 'cookie', (pl) => { left--; cookies[left].visible = false; Sound.pop(); pl.pose = 'eat'; pl.poseT = 0; pl.poseDur = 1.5; setTimeout(() => Sound.munch(), 300); R.G.love(pl.x, 1.3, pl.z, 3); for (let i = 0; i < 10; i++) R.G.soft.emit({ x: -1.95, y: 0.55, z: -2.2, vx: (Math.random() - 0.5) * 0.8, vy: 0.6, vz: (Math.random() - 0.5) * 0.8, grav: -6, life: 0.8, size: 0.03, col: [0.75, 0.5, 0.25], floor: 0.02 }); }, { py: 1.2, when: () => left > 0 }); }
     // dresser with lamp and a music box
     { const wood = MAT.lam(T.wood('#5a3a2a', 9)); box(B, wood, 1.8, 0.9, 0.55, 1.6, 0.45, -3.2, 0, 1, 0.01);
       for (const y of [0.25, 0.6]) for (const sx of [-0.45, 0.45]) { box(B, MAT.lam(T.wood('#6a4632', 10)), 0.8, 0.28, 0.04, 1.6 + sx, y, -2.92, 0, 1, 0.004); const k = new THREE.SphereGeometry(0.03, 6, 4); tr(k, 1.6 + sx, y, -2.88); B.add(MAT.col('#d4b062'), k); }
@@ -220,7 +220,7 @@ const BUILD = {
       part(mb, new THREE.BoxGeometry(0.36, 0.16, 0.26), '#7a3a5a', 0, 0.08, 0, 1, 1, 1, 0.01);
       const lid = new THREE.Group(); lid.position.set(0, 0.16, -0.13); mb.add(lid); part(lid, new THREE.BoxGeometry(0.37, 0.04, 0.27), '#8a4a6a', 0, 0.02, 0.135, 1, 1, 1, 0.01);
       const dancer = new THREE.Group(); dancer.position.y = 0.16; mb.add(dancer); part(dancer, new THREE.ConeGeometry(0.05, 0.1, 8), '#f0b8c8', 0, 0.05, 0, 1, 1, 1, 0.005); part(dancer, new THREE.SphereGeometry(0.025, 6, 5), '#f6e0c8', 0, 0.13, 0, 1, 1, 1, 0.005); dancer.visible = false;
-      let play = 0; R.upd.push((t, dt) => { play = Math.max(0, play - dt); lid.rotation.x = approach(lid.rotation.x, play > 0 ? -1.6 : 0, 4, dt); dancer.visible = lid.rotation.x < -0.8; dancer.rotation.y += dt * 2.5; });
+      let play = 0; R.upd.push((t, dt) => { play = Math.max(0, play - dt); lid.rotation.x = approach(lid.rotation.x, play > 0 ? -1.6 : 0, 4, dt); dancer.visible = lid.rotation.x < -0.8; dancer.rotation.y += dt * 2.5; if (play > 0.5 && Math.random() < dt * 2.5) R.G.notes.emit({ x: 2.05, y: 1.2, z: -3.0, vx: (Math.random() - 0.5) * 0.3, vy: 0.4, vz: 0.2, life: 2.4, size: 0.16, col: [1, 0.85, 0.6], jitter: 0.6 }); });
       R.act(2.05, -2.4, 0.8, 'note', () => { if (play > 0) return; play = 7.5; Sound.musicBox(); }, { py: 1.6 });
       frame(B, 1.2, 2.3, 0.7, 0.55, '#6a7a5a', 2); frame(B, 2.2, 2.15, 0.45, 0.6, '#8a6a7a', 3); }
     treeLights(R, 3.5, -2.3, 2.9, 333);
@@ -291,9 +291,9 @@ const BUILD = {
     { const s = MAT.lam(T.wood('#6a4632', 4)); cyl(B, s, 0.25, 0.25, 0.06, 4.9, 0.7, 0.4, 12); for (const a of [0, 2.1, 4.2]) cyl(B, s, 0.025, 0.03, 0.7, 4.9 + Math.cos(a) * 0.17, 0.35, 0.4 + Math.sin(a) * 0.17, 5);
       const c = cat(R.group, '#c87a3a'); c.g.position.set(4.9, 0.72, 0.4); c.g.rotation.y = -2.2;
       let purr = 0;
-      R.upd.push((t, dt) => { purr = Math.max(0, purr - dt); c.tail.rotation.z = Math.sin(t * (purr > 0 ? 1 : 0.6)) * 0.4; c.g.children[0].scale.y = 0.15 * (1 + Math.sin(t * (purr > 0 ? 18 : 1.5)) * (purr > 0 ? 0.03 : 0.05)); if (purr <= 0 && Sound.loops && Sound.loops.purr && Sound.loops.purr.target > 0) Sound.setLoop('purr', 0); });
+      R.upd.push((t, dt) => { purr = Math.max(0, purr - dt); c.tail.rotation.z = Math.sin(t * (purr > 0 ? 1 : 0.6)) * 0.4; c.g.children[0].scale.x = 0.3 * (purr > 4.5 ? 1.25 : 1); c.head.rotation.z = purr > 0 ? Math.sin(t * 2) * 0.25 : 0; c.g.children[0].scale.y = 0.15 * (1 + Math.sin(t * (purr > 0 ? 18 : 1.5)) * (purr > 0 ? 0.03 : 0.05)); if (purr <= 0 && Sound.loops && Sound.loops.purr && Sound.loops.purr.target > 0) Sound.setLoop('purr', 0); });
       R.circ(4.9, 0.4, 0.35);
-      R.act(4.9, 1.2, 0.9, 'paw', () => { purr = 6; Sound.setLoop('purr', 0.5); }, { py: 1.4 }); }
+      R.act(4.9, 1.2, 0.9, 'paw', () => { purr = 6; Sound.setLoop('purr', 0.5); R.G.love(4.9, 1.2, 0.4, 7); }, { py: 1.4, at: V3(4.9, 0, 0.4) }); }
     // flour sacks and a trail of floury paw prints
     { for (let i = 0; i < 3; i++) { const g = new THREE.SphereGeometry(0.3, 10, 8); tr(g, -5.7 + i * 0.45, 0.33, -1.0 + (i % 2) * 0.3, 0, i, 0, 1, 1.3, 0.85); wobble(g, 0.04, 4, i); B.add(MAT.lam(T.cloth('#e0d4b8', 7)), g, { map: 1 }); } R.circ(-5.3, -0.9, 0.6);
       for (let i = 0; i < 9; i++) { const g = new THREE.CircleGeometry(0.06, 8); tr(g, -4.9 + i * 0.4, 0.011, 0.1 + Math.sin(i) * 0.3 + (i % 2) * 0.12, -Math.PI / 2); B.add(MAT.col('#ece6da'), g); } }
@@ -330,7 +330,7 @@ const BUILD = {
       steam(R, 0.6, 0.74, -1.3, 0.4);
       let pour = 0; R.upd.push((t, dt) => { pour = Math.max(0, pour - dt); tp.rotation.z = approach(tp.rotation.z, pour > 0 ? -0.7 : 0, 3, dt); if (pour > 0.4 && pour < 1.8 && Math.random() < dt * 30) R.G.soft.emit({ x: 0.55, y: 0.8, z: -1.35, vy: -0.6, life: 0.3, size: 0.02, a: 0.8, col: [0.6, 0.35, 0.2] }); });
       R.circ(0.4, -1.4, 0.45);
-      R.act(0.4, -0.6, 0.9, 'cup', () => { if (pour > 0) return; pour = 2.4; Sound.pour(); for (let i = 0; i < 12; i++) setTimeout(() => R.G.soft.emit({ x: 0.6, y: 0.76, z: -1.3, vy: 0.4, life: 2.4, size: 0.1, grow: 0.25, a: 0.4, col: [1, 1, 1], jitter: 0.3 }), 1000 + i * 90); }, { py: 1.5 });
+      R.act(0.4, -0.6, 0.9, 'cup', (pl) => { if (pour > 0) return; pour = 2.4; Sound.pour(); setTimeout(() => { pl.pose = 'eat'; pl.poseT = 0; pl.poseDur = 1.6; R.G.love(pl.x, 1.4, pl.z, 4); }, 2500); for (let i = 0; i < 12; i++) setTimeout(() => R.G.soft.emit({ x: 0.6, y: 0.76, z: -1.3, vy: 0.4, life: 2.4, size: 0.1, grow: 0.25, a: 0.4, col: [1, 1, 1], jitter: 0.3 }), 1000 + i * 90); }, { py: 1.5 });
       lamp(R, 2.7, 1.55, -1.9, true, true); }
     // grandfather clock with a swinging pendulum, ticking
     { const wood = MAT.lam(T.wood('#4a2a1e', 35)); box(B, wood, 0.6, 2.0, 0.4, 1.2, 1.0, -3.3, 0, 1, 0.01); box(B, wood, 0.7, 0.15, 0.45, 1.2, 2.05, -3.3, 0, 1, 0.01);
@@ -420,7 +420,7 @@ const BUILD = {
       const k = new THREE.Group(); k.position.set(4.55, 1.15, -2.65); R.group.add(k); part(k, new THREE.SphereGeometry(0.17, 12, 10), '#5a6a7a', 0, 0.13, 0, 1, 0.8, 1, 0.01); const spt = part(k, new THREE.CylinderGeometry(0.02, 0.04, 0.18, 6), '#5a6a7a', 0.18, 0.15, 0, 1, 1, 1, 0.006); spt.rotation.z = -0.9;
       let boil = 0; R.upd.push((t, dt) => { boil = Math.max(0, boil - dt); k.position.y = 1.15 + (boil > 0.5 ? Math.abs(Math.sin(t * 30)) * 0.01 : 0); if (Math.random() < dt * (boil > 0.5 ? 25 : 0.8)) R.G.soft.emit({ x: 4.8, y: 1.38, z: -2.65, vx: 0.4, vy: 0.5, life: 2, size: 0.1, grow: 0.3, a: 0.4, col: [1, 1, 1], jitter: 0.3 }); });
       R.circ(4.6, -2.7, 0.65);
-      R.act(4.4, -1.7, 1.0, 'cup', () => { if (boil > 0) return; boil = 3.2; Sound.kettle(); }, { py: 2.0 }); void L; }
+      R.act(4.4, -1.7, 1.0, 'cup', () => { if (boil > 0) return; boil = 3.2; Sound.kettle(); setTimeout(() => R.G.tune(4.8, 1.6, -2.65, 4), 1200); }, { py: 2.0 }); void L; }
     // chair with a cardigan over the back
     { const wood = MAT.lam(T.wood('#6a4632', 47)); box(B, wood, 0.55, 0.06, 0.55, 3.0, 0.55, -1.2, 0, 1, 0.01); for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(B, wood, 0.05, 0.55, 0.05, 3.0 + sx * 0.23, 0.27, -1.2 + sz * 0.23, 0, 1, 0.005); box(B, wood, 0.55, 0.6, 0.05, 3.0, 0.9, -1.48, 0, 1, 0.01);
       const cd = boxG(0.62, 0.5, 0.14, 4); tr(cd, 3.0, 1.0, -1.45); wobble(cd, 0.04, 3, 4); B.add(MAT.lam(T.cloth('#7a8a4a', 4)), cd, { map: 1 }); R.circ(3.0, -1.2, 0.4); }
@@ -473,9 +473,10 @@ function cozy(R, B, o) {
 function trainLoop(R, B, cx, cz, rad) {
   const g = new THREE.TorusGeometry(rad, 0.03, 4, 48); tr(g, cx, 0.03, cz, Math.PI / 2); B.add(MAT.col('#5a4a4a'), g);
   const g2 = new THREE.TorusGeometry(rad + 0.12, 0.03, 4, 48); tr(g2, cx, 0.03, cz, Math.PI / 2); B.add(MAT.col('#5a4a4a'), g2);
-  const cars = [];
+  const cars = []; let ang = 0, boost = 0;
   for (let i = 0; i < 4; i++) { const c = new THREE.Group(); R.group.add(c); const col = ['#c83a3a', '#3a6aa8', '#e8c050', '#4a8a5a'][i]; part(c, new THREE.BoxGeometry(0.3, 0.18, 0.16), col, 0, 0.14, 0, 1, 1, 1, 0.008); if (!i) { part(c, new THREE.CylinderGeometry(0.04, 0.05, 0.14, 8), '#2a2230', 0.08, 0.3, 0, 1, 1, 1, 0.006); part(c, new THREE.BoxGeometry(0.12, 0.12, 0.17), '#2a2230', -0.08, 0.28, 0, 1, 1, 1, 0.006); } for (const s of [-1, 1]) part(c, new THREE.CylinderGeometry(0.05, 0.05, 0.18, 10), '#2a2230', s * 0.09, 0.05, 0, 1, 1, 1, 0).rotation.x = Math.PI / 2; cars.push(c); }
-  R.upd.push((t, dt) => { cars.forEach((c, i) => { const a = t * 0.5 - i * 0.28; c.position.set(cx + Math.cos(a) * (rad + 0.06), 0, cz + Math.sin(a) * (rad + 0.06)); c.rotation.y = -a; }); if (Math.random() < dt * 1.5) R.G.soft.emit({ x: cars[0].position.x, y: 0.4, z: cars[0].position.z, vy: 0.4, life: 1.5, size: 0.08, grow: 0.15, a: 0.4, col: [1, 1, 1] }); });
+  R.act(cx - rad - 0.55, cz, 0.9, 'hand', () => { boost = 4; Sound.whistle(); setTimeout(() => Sound.whistle(), 1800); }, { py: 1.2, at: V3(cx, 0, cz) });
+  R.upd.push((t, dt) => { boost = Math.max(0, boost - dt); ang += dt * (0.5 + Math.min(1, boost) * 1.8); if (boost > 0 && Math.random() < dt * 10) R.G.soft.emit({ x: cars[0].position.x, y: 0.42, z: cars[0].position.z, vy: 0.7, life: 1.4, size: 0.12, grow: 0.2, a: 0.5, col: [1, 1, 1] }); cars.forEach((c, i) => { const a = ang - i * 0.28; c.position.set(cx + Math.cos(a) * (rad + 0.06), 0, cz + Math.sin(a) * (rad + 0.06)); c.rotation.y = -a; }); if (Math.random() < dt * 1.5) R.G.soft.emit({ x: cars[0].position.x, y: 0.4, z: cars[0].position.z, vy: 0.4, life: 1.5, size: 0.08, grow: 0.15, a: 0.4, col: [1, 1, 1] }); });
 }
 const EXTRA = {
   cottage(R, B) {
@@ -505,6 +506,14 @@ const EXTRA = {
       part(R.group, new THREE.CylinderGeometry(0.18, 0.18, 0.12, 14), '#e8c8a0', tx - 0.1, 0.84, tz - 0.05, 1, 1, 1, 0.008); part(R.group, new THREE.CylinderGeometry(0.19, 0.18, 0.03, 14), '#f6f0f0', tx - 0.1, 0.91, tz - 0.05, 1, 1, 1, 0); part(R.group, new THREE.SphereGeometry(0.03, 6, 5), '#c83a3a', tx - 0.1, 0.94, tz - 0.05, 1, 1, 1, 0);
       steam(R, tx + 0.15, 0.88, tz, 0.3);
       R.circ(tx, tz, 1.1);
+      // a slice of cake for the fox (three bites, then the baker brings a new one)
+      const cake = R.group.children.filter((m) => Math.abs(m.position.x - (tx - 0.1)) < 0.01 && Math.abs(m.position.z - (tz - 0.05)) < 0.01);
+      let bites = 3;
+      R.act(tx, tz - 1.25, 0.9, 'cookie', (pl) => {
+        bites--; pl.pose = 'eat'; pl.poseT = 0; pl.poseDur = 1.5; pl.faceTo(tx, tz); setTimeout(() => Sound.munch(), 250); R.G.love(pl.x, 1.3, pl.z, 3);
+        for (const m of cake) m.scale.x = m.scale.z = 0.35 + bites * 0.22;
+        if (!bites) { for (const m of cake) m.visible = false; setTimeout(() => { bites = 3; for (const m of cake) { m.visible = true; m.scale.x = m.scale.z = 1; } Sound.shopBell(); }, 30000); }
+      }, { py: 1.4, when: () => bites > 0, at: V3(tx, 0, tz) });
     }
     // bread baskets on the floor by the counter
     for (let i = 0; i < 3; i++) { const bx = 0.6 + i * 0.7, bk = new THREE.CylinderGeometry(0.28, 0.22, 0.3, 12, 1, true); tr(bk, bx, 0.15, 0.0); B.add(MAT.lam(T.planks('#a8865a', 3)), bk, { map: 0.4 }); for (let k = 0; k < 3; k++) { const ln = new THREE.CapsuleGeometry(0.05, 0.4, 3, 6); tr(ln, bx - 0.08 + k * 0.08, 0.4, 0, 0.3 * (k - 1), 0, 0.2); B.add(MAT.col('#c8883a'), ln); } }
@@ -517,8 +526,9 @@ const EXTRA = {
     for (let i = 0; i < 5; i++) { const x = -2.5 + i * 0.5; part(R.group, new THREE.ConeGeometry(0.1, 0.35, 6), ['#8a8a4a', '#6a7a4a', '#a88a5a'][i % 3], x, 3.75, 0.6, 1, -1, 1, 0.008); }
     const ln = part(R.group, new THREE.SphereGeometry(0.3, 12, 10), '#ffd890', 2.0, 3.6, 0.6, 1, 1.2, 1, 0.01); ln.material = MAT.glow('#ffc870'); halo(R.group, V3(2.0, 3.6, 0.8), '#ffc870', 1.6); R.light(V3(2.0, 3.3, 1.0), '#ffc070', 1.0, 6);
     // globe and telescope by the little window
-    const gl = new THREE.Group(); gl.position.set(-2.3, 0, 0.6); R.group.add(gl); part(gl, new THREE.CylinderGeometry(0.15, 0.2, 0.7, 8), '#5a3a2a', 0, 0.35, 0, 1, 1, 1, 0.008); const ball = part(gl, new THREE.SphereGeometry(0.28, 14, 10), '#4a7aa0', 0, 0.98, 0, 1, 1, 1, 0.01); part(ball, new THREE.SphereGeometry(0.12, 8, 6), '#8aa060', 0.2, 0.08, 0.13, 1, 0.8, 0.5, 0); R.upd.push((t) => { ball.rotation.y = t * 0.2; }); R.circ(-2.3, 0.6, 0.35);
+    const gl = new THREE.Group(); gl.position.set(-2.3, 0, 0.6); R.group.add(gl); part(gl, new THREE.CylinderGeometry(0.15, 0.2, 0.7, 8), '#5a3a2a', 0, 0.35, 0, 1, 1, 1, 0.008); const ball = part(gl, new THREE.SphereGeometry(0.28, 14, 10), '#4a7aa0', 0, 0.98, 0, 1, 1, 1, 0.01); part(ball, new THREE.SphereGeometry(0.12, 8, 6), '#8aa060', 0.2, 0.08, 0.13, 1, 0.8, 0.5, 0); let spin = 0.2; R.upd.push((t, dt) => { spin = approach(spin, 0.2, 0.8, dt); ball.rotation.y += spin * dt; }); R.circ(-2.3, 0.6, 0.35); R.act(-2.3, 1.4, 0.9, 'hand', () => { spin = 9; Sound.whirr(1.6); }, { py: 1.7, at: V3(-2.3, 0, 0.6) });
     const ts = part(R.group, new THREE.CylinderGeometry(0.06, 0.09, 1.0, 10), '#c8a050', -0.4, 1.2, -2.2, 1, 1, 1, 0.01); ts.rotation.z = 0.9; ts.rotation.y = 0.6;
+    R.act(-0.3, -1.4, 0.9, 'sparkle', (pl) => { pl.pose = 'gaze'; pl.poseT = 0; pl.poseDur = 2.6; setTimeout(() => { Sound.sparkle(); for (let i = 0; i < 30; i++) setTimeout(() => R.G.glow.emit({ x: 0.6 - i * 0.05, y: 2.6 - i * 0.02, z: -2.9, vy: -0.1, life: 1.2, size: 0.08, col: [1, 0.95, 0.75] }), i * 25); }, 700); }, { py: 1.9, at: V3(-0.4, 0, -2.2) });
     for (const a of [0, 2.1, 4.2]) { const l = new THREE.CylinderGeometry(0.02, 0.02, 1.1, 5); tr(l, -0.3 + Math.cos(a) * 0.2, 0.55, -2.2 + Math.sin(a) * 0.2, Math.sin(a) * 0.2, 0, -Math.cos(a) * 0.2); B.add(MAT.col('#4a3428'), l); } R.circ(-0.3, -2.2, 0.35);
     const rg = new THREE.PlaneGeometry(4, 2.6); tr(rg, 1.4, 0.012, -0.5, -Math.PI / 2); B.add(MAT.lam(T.carpet('#6a3a5a', '#e8c070', 7)), rg);
   },
@@ -527,7 +537,7 @@ const EXTRA = {
       lights: [[-3, 3.6, -1], [2.5, 3.6, -0.5], [0, 3.6, 1.6], [-4, 2, 1.5]], plants: [[6.0, 2.4, 1.0]], shelves: [[-6.45, 2.2, 0.5, 2.4, Math.PI / 2], [6.45, 2.2, 0.5, 2.0, -Math.PI / 2], [-4.5, 3.3, -3.3, 1.6, 0]], stars: [[0.8, 2.35], [1.6, 2.2]] });
     trainLoop(R, B, 1.8, 1.4, 1.2);
     // crates of toys waiting to be wrapped, ribbon and paper on the floor
-    for (const [x, z, c] of [[-4.6, 1.6, '#c83a3a'], [-5.2, 0.8, '#3a6aa8'], [4.8, 1.8, '#e8c050']]) { const cr = boxG(0.7, 0.5, 0.6, 2); tr(cr, x, 0.25, z, 0, x, 0); B.add(MAT.lam(T.planks('#8a6a4a', 54, false)), cr, { map: 1 }); for (let k = 0; k < 3; k++) part(R.group, new THREE.SphereGeometry(0.1, 8, 6), c, x - 0.15 + k * 0.15, 0.55, z, 1, 1, 1, 0.006); R.circ(x, z, 0.45); }
+    for (const [x, z, c] of [[-4.6, 1.6, '#c83a3a'], [-5.2, 0.8, '#3a6aa8'], [4.8, 1.8, '#e8c050']]) { const cr = boxG(0.7, 0.5, 0.6, 2); tr(cr, x, 0.25, z, 0, x, 0); B.add(MAT.lam(T.planks('#8a6a4a', 54, false)), cr, { map: 1 }); const toys = []; let hopT = -1; R.upd.push((t, dt) => { if (hopT < 0) return; hopT += dt; toys.forEach((b, k) => { const tt = hopT - k * 0.15; b.position.y = 0.55 + (tt > 0 && tt < 0.9 ? Math.sin(tt / 0.9 * Math.PI) * 0.9 : 0); b.rotation.x += dt * 8; }); if (hopT > 1.4) hopT = -1; }); R.act(x + (x > 0 ? -0.9 : 0.9), z, 0.9, 'hand', () => { if (hopT >= 0) return; hopT = 0; Sound.boing(); setTimeout(() => Sound.boing(), 150); setTimeout(() => Sound.giggle(), 500); }, { py: 1.3, at: V3(x, 0, z) }); for (let k = 0; k < 3; k++) toys.push(part(R.group, new THREE.SphereGeometry(0.1, 8, 6), c, x - 0.15 + k * 0.15, 0.55, z, 1, 1, 1, 0.006)); R.circ(x, z, 0.45); }
     const pp = new THREE.PlaneGeometry(1.2, 0.8); tr(pp, -3.4, 0.015, 2.2, -Math.PI / 2, 0, 0.4); B.add(MAT.lam(T.stripes('#c83a3a', '#e8dcc0')), pp);
     const rib = new THREE.TorusGeometry(0.25, 0.02, 4, 16, 4); tr(rib, -3.0, 0.03, 2.0, Math.PI / 2); B.add(MAT.col('#e8c050'), rib);
   },

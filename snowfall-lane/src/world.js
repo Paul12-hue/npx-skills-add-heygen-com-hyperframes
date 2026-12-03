@@ -500,7 +500,7 @@ export function buildVillage(scene, G) {
     let mode = 0; const tmp = new THREE.Color(), off = new THREE.Color('#3a3050');
     W.upd.push((t) => { star.rotation.y = Math.sin(t * 0.5) * 0.3; for (let i = 0; i < n; i++) { const b = info[i]; const on = mode === 0 ? 0.55 + 0.45 * Math.sin(t * 1.6 + b.p) : mode === 1 ? (Math.floor(t * 4 + b.y * 0.8) % 3 === 0 ? 1 : 0.2) : 0.5 + 0.5 * Math.sin(t * 6 + i); tmp.copy(off).lerp(b.c, on); bulbs.setColorAt(i, tmp); } bulbs.instanceColor.needsUpdate = true; });
     circ(tx, tz, 1.6);
-    act(tx, tz + 2.1, 1.6, 'sparkle', () => { mode = (mode + 1) % 3; const base = [784, 988, 1175][mode]; [1, 1.26, 1.5].forEach((m, i) => setTimeout(() => Sound.chime(base * m, 0.06), i * 120)); }, { py: 3.2 });
+    act(tx, tz + 2.1, 1.6, 'sparkle', (pl) => { pl.pose = 'happy'; pl.poseT = 0; pl.poseDur = 1.3; Sound.sparkle(); for (let i = 0; i < 70; i++) { const a = Math.random() * 6.28, r = Math.random() * 2.6, y = 1 + Math.random() * 6.5; G.glow.emit({ x: tx + Math.cos(a) * r * (1 - (y - 1) / 7.5), y, z: tz + Math.sin(a) * r * (1 - (y - 1) / 7.5), vy: 0.3, life: 1 + Math.random(), size: 0.1, col: [1, 0.9, 0.6], drag: 1 }); } mode = (mode + 1) % 3; const base = [784, 988, 1175][mode]; [1, 1.26, 1.5].forEach((m, i) => setTimeout(() => Sound.chime(base * m, 0.06), i * 120)); }, { py: 3.2 });
   }
   // snowman (missing its nose: the carrot lies in the snow, a sparrow pecks at it)
   const smX = -26.7, smZ = -1.6;
@@ -578,7 +578,27 @@ export function buildVillage(scene, G) {
     g = new THREE.CylinderGeometry(0.06, 0.06, 1.8); tr(g, wx, 1.7, wz, 0, 0, Math.PI / 2); B.add(MAT.col('#5a4030'), g);
     g = new THREE.CylinderGeometry(0.14, 0.12, 0.25, 8); tr(g, wx + 0.1, 1.1, wz); B.add(MAT.lam(T.planks('#6a5a4a', 2)), g, { map: 0.5 });
     circ(wx, wz, 1.15);
-    act(wx, wz + 1.5, 1.2, 'drop', () => { Sound.click(); setTimeout(() => { if (!Sound.ready) return; const t = Sound.ctx.currentTime; Sound._tone(t, { f: 900, glide: 500, dur: 0.15, vol: 0.12, verb: 1 }); Sound._noiseHit(t, { f: 1200, q: 3, dur: 0.06, vol: 0.12 }); }, 900); }, { py: 2.9 });
+    // toss a pebble, hear it plop far below, and a wish comes floating back up
+    const peb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), toon('#8a88a4')); peb.visible = false; root.add(peb);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.16, 20), new THREE.MeshBasicMaterial({ color: '#ffe0a0', transparent: true, opacity: 0, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.set(wx, 0.62, wz); root.add(ring);
+    let pt = -1, wishT = -1;
+    act(wx, wz + 1.5, 1.2, 'drop', (pl) => { if (pt >= 0) return; pt = 0; pl.faceTo(wx, wz); pl.pose = 'toss'; pl.poseT = 0; pl.poseDur = 0.8; Sound.click(); }, { py: 2.9, at: V3(wx, 0, wz) });
+    W.upd.push((t, dt, pl) => {
+      if (pt >= 0) {
+        pt += dt; peb.visible = pt < 1.0;
+        const k = Math.min(1, pt / 0.5); peb.position.set(lerp(pl.x, wx, k), walkY(pl.x, pl.z) + 1.0 + Math.sin(k * Math.PI) * 0.7 - (pt > 0.5 ? (pt - 0.5) * 3 : 0), lerp(pl.z, wz, k));
+        if (pt > 1.2 && pt - dt <= 1.2 && Sound.ready) { const tt = Sound.ctx.currentTime; Sound._tone(tt, { f: 900, glide: 500, dur: 0.15, vol: 0.12, verb: 1 }); Sound._noiseHit(tt, { f: 1200, q: 3, dur: 0.06, vol: 0.12 }); ring.material.opacity = 0.9; ring.scale.setScalar(1); }
+        if (pt > 2.0 && pt - dt <= 2.0) { wishT = 0; Sound.wish(); }
+        if (pt > 2.2) pt = -1;
+      }
+      if (ring.material.opacity > 0) { ring.scale.multiplyScalar(1 + dt * 3); ring.material.opacity = Math.max(0, ring.material.opacity - dt * 0.8); }
+      if (wishT >= 0) { // a spiral of warm motes rising out of the well
+        wishT += dt; const n = wishT < 2 ? 3 : 0;
+        for (let i = 0; i < n; i++) { const a = wishT * 9 + i * 2.1; G.glow.emit({ x: wx + Math.cos(a) * 0.5, y: 0.7 + wishT * 1.2, z: wz + Math.sin(a) * 0.5, vy: 1.2, vx: -Math.sin(a) * 0.6, vz: Math.cos(a) * 0.6, life: 1.6, size: 0.08, col: [1, 0.85, 0.5], drag: 0.5 }); }
+        if (wishT > 1.3 && wishT - dt <= 1.3) { G.love(wx, 2.4, wz, 5); pl.pose = 'happy'; pl.poseT = 0; pl.poseDur = 1.3; }
+        if (wishT > 2.5) wishT = -1;
+      }
+    });
   }
   // bench by the square with a lost red mitten; hang it where its owner will see
   {
