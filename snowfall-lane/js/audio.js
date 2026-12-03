@@ -11,12 +11,23 @@ const Sound = {
     if (!AC) return;
     // iOS: treat the game as media playback, so it sounds right away and not only after a later tap
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    // iOS (also inside apps): web audio stays silent until a real media element plays, so a
+    // looped silent track is started inside this first tap and switches the audio on for good
+    try {
+      const n = 4000, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+      const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+      str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+      const el = this.keepAlive = document.createElement('audio');
+      el.src = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })); el.loop = true; el.setAttribute('playsinline', '');
+      const p = el.play(); if (p) p.catch(() => {});
+    } catch (e) {}
     const ctx = this.ctx = new AC();
     if (ctx.state !== 'running') ctx.resume();
     // iOS: play a silent buffer inside the gesture to unlock output
     const sb = ctx.createBuffer(1, 1, 22050); const ss = ctx.createBufferSource(); ss.buffer = sb; ss.connect(ctx.destination); ss.start(0);
     // keep waking the output on every touch until it really runs (Safari can start it suspended or interrupted)
-    const wake = () => { if (ctx.state !== 'running') ctx.resume(); };
+    const wake = () => { if (ctx.state !== 'running') ctx.resume(); if (this.keepAlive && this.keepAlive.paused) this.keepAlive.play().catch(() => {}); };
     for (const ev of ['touchstart', 'touchend', 'pointerdown', 'click', 'keydown']) addEventListener(ev, wake, { capture: true, passive: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 

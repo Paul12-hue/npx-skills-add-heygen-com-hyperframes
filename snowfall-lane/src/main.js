@@ -484,7 +484,7 @@ function toggleMute() { Sound.init(); Sound.setMuted(!Sound.muted); mute.classLi
 mute.addEventListener('click', (e) => { e.stopPropagation(); toggleMute(); });
 mute.addEventListener('touchend', (e) => { e.preventDefault(); e.stopPropagation(); toggleMute(); });
 document.getElementById('rotate').addEventListener('click', (e) => e.currentTarget.classList.add('gone'));
-document.addEventListener('visibilitychange', () => { if (Sound.ctx) document.hidden ? Sound.ctx.suspend() : Sound.ctx.resume(); });
+document.addEventListener('visibilitychange', () => { if (!Sound.ctx) return; const k = Sound.keepAlive; if (document.hidden) { Sound.ctx.suspend(); if (k) k.pause(); } else { Sound.ctx.resume(); if (k) k.play().catch(() => {}); } });
 
 resize();
 G.fade = 1; G.fadeTarget = 0.35;
