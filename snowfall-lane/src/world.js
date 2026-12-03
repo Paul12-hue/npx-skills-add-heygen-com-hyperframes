@@ -3,6 +3,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { T } from './tex.js';
 import { buildTown } from './town.js';
+import { buildQuests } from './quests.js';
 import { MAT, Batch, boxG, tr, wobble, boxMap, snowCap, icicles, drift, fir, bareTree, lampPost, fence, barrel, crate, bench, halo, pool, Fire, V3, toon } from './build.js';
 import { part, bird, owl } from './chars.js';
 
@@ -408,7 +409,7 @@ export function buildVillage(scene, G) {
       setTimeout(() => { wk.mesh.material = wk.lit; wk.peek.visible = true; Sound.click(); if (!wk.light) wk.light = addLight(wk.pos, '#ffbe6a', 0.9, 6); wk.light.power = 0.9; }, 1100);
       setTimeout(() => { wk.peek.visible = false; }, 5000);
       setTimeout(() => { wk.mesh.material = wk.dark; wk.light.power = 0; Sound.click(); }, 7800);
-    } else if (kind === 'cat' && W.catWin) setTimeout(() => { W.catWin.gone = 12; Sound.flutter(); }, 500);
+    } else if (kind === 'cat' && W.catWin) setTimeout(() => { if (W.catWin.gone < 1e9) W.catWin.gone = 12; Sound.flutter(); }, 500);
     else if (kind === 'hollow') {
       setTimeout(() => Sound.knock(2), 900);
       const x0 = X(b.x), w = b.w * K, h = b.wallH * K;
@@ -637,6 +638,7 @@ export function buildVillage(scene, G) {
 
   W.boxes.push({ x0: STREAM_X - 3.3, x1: STREAM_X + 3.3, z0: -80, z1: -5.0 }, { x0: STREAM_X - 3.3, x1: STREAM_X + 3.3, z0: 6.0, z1: 80 });
   buildTown(B, root, W, G, addLight, act, circ);
+  buildQuests({ W, G, root, addLight, act, circ, walkY });
   B.build(root);
   W.root = root;
   return W;

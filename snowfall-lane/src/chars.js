@@ -72,8 +72,23 @@ export class Fox {
     part(this.hat, new THREE.TorusGeometry(0.225, 0.04, 6, 20), '#2c5a3c', 0, 0.01, 0, 1, 1, 1, 0.015).rotation.x = Math.PI / 2;
     this.bobble = part(this.hat, S(0.08), '#f2ead8', 0, 0.28, -0.03);
     this.hatSnow = part(this.hat, new THREE.SphereGeometry(0.2, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2), '#f6f6ff', 0, 0.12, 0, 1, 0.5, 1, 0);
+    // a little pink tongue for catching snowflakes
+    this.tongue = part(this.head, S(), '#e8707a', 0, -0.13, 0.28, 0.035, 0.02, 0.05, 0); this.tongue.visible = false;
+    // things carried in both paws (basket of biscuits, sack of seed, a snowball)
+    this.carryG = new THREE.Group(); this.carryG.position.set(0, 0.5, 0.3); this.body.add(this.carryG);
+    const bk = this.carryItems = {};
+    bk.basket = new THREE.Group(); part(bk.basket, new THREE.CylinderGeometry(0.16, 0.12, 0.12, 12), '#b0804a', 0, 0, 0);
+    part(bk.basket, new THREE.TorusGeometry(0.13, 0.015, 5, 14, Math.PI), '#8a5a30', 0, 0.04, 0, 1, 1, 1, 0.008);
+    part(bk.basket, new THREE.CylinderGeometry(0.15, 0.15, 0.03, 12), '#e8e0d0', 0, 0.06, 0, 1, 1, 1, 0);
+    for (let i = 0; i < 4; i++) part(bk.basket, new THREE.CylinderGeometry(0.04, 0.04, 0.015, 10), '#d89a50', Math.cos(i * 1.6) * 0.07, 0.085, Math.sin(i * 1.6) * 0.07, 1, 1, 1, 0.006);
+    bk.seed = new THREE.Group(); part(bk.seed, S(), '#c8a878', 0, 0, 0, 0.13, 0.16, 0.11); part(bk.seed, new THREE.TorusGeometry(0.05, 0.015, 5, 10), '#7a4a2a', 0, 0.14, 0, 1, 1, 1, 0).rotation.x = Math.PI / 2;
+    bk.snowball = new THREE.Group(); part(bk.snowball, S(0.14), '#f2f4ff', 0, 0.02, 0);
+    bk.cat = new THREE.Group();
+    for (const k in bk) { bk[k].visible = false; this.carryG.add(bk[k]); }
+    this.carry = null;
     this.pos = this.root.position; this.yaw = 0; this.phase = 0; this.blinkT = 2;
   }
+  setCarry(kind) { this.carry = kind || null; for (const k in this.carryItems) this.carryItems[k].visible = k === kind; }
   // pose: 'stand' | 'walk' | 'sit' | 'warm' | 'knock' | 'listen'
   animate(t, dt, speed, pose, poseT, snow) {
     const walk = pose === 'walk', run = speed > 3.4;
@@ -90,6 +105,16 @@ export class Fox {
     if (pose === 'warm') { aL = aR = -1.35 + Math.sin(t * 2.5) * 0.1; }
     if (pose === 'knock') { aR = -1.8 + (poseT < 0.7 ? Math.abs(Math.sin(poseT * 14)) * 0.5 : 0); }
     if (pose === 'listen') { headZ = 0.3; aL = -2.4; }
+    if (pose === 'happy') { // hop for joy, paws in the air, twice
+      const k = poseT < 1.2 ? Math.abs(Math.sin(poseT * Math.PI / 0.6)) : 0;
+      bodyY = k * 0.32; aL = aR = -2.7 + Math.sin(t * 12) * 0.2; headX = -0.25;
+      for (const l of this.legs) l.rotation.x = k * 0.6;
+      this.body.rotation.z = Math.sin(poseT * 10) * 0.08 * k;
+    } else this.body.rotation.z = 0;
+    if (pose === 'gaze') { headX = -0.55; aL = aR = 0.15; } // looking up, tongue out for snowflakes
+    if (pose === 'push') { aL = aR = -1.2; this.body.rotation.x = 0.35; const p = poseT * 9; for (let i = 0; i < 4; i++) this.legs[i].rotation.x = Math.sin(p + (i % 2) * Math.PI) * 0.5; }
+    if (pose === 'toss') { aR = -1.0 - Math.sin(Math.min(1, poseT * 2) * Math.PI) * 1.4; aL = -0.6; }
+    if (this.carry && pose !== 'happy') { aL = aR = -1.15; }
     if (pose === 'sit') { bodyY = -0.22; for (const l of this.legs) l.rotation.x = -1.3; aL = aR = -0.4; headX = poseT > 6 ? 0.25 : 0.05; }
     this.arms[0].rotation.x = aL; this.arms[1].rotation.x = aR;
     this.arms[0].rotation.z = 0.15; this.arms[1].rotation.z = -0.15;
@@ -103,7 +128,9 @@ export class Fox {
     for (let i = 0; i < this.scarfTail.length; i++) { const s = this.scarfTail[i]; s.rotation.x = 0.25 + Math.sin(t * 6 + i) * 0.12 * (walk ? 1.6 : 0.6) - (walk ? speed * 0.06 : 0); s.rotation.y = Math.sin(t * 3 + i * 0.7) * 0.2; }
     // blink (eyes squash), sleepy when sitting long by the fire
     this.blinkT -= dt; if (this.blinkT < -0.12) this.blinkT = 2 + Math.random() * 3;
-    const closed = this.blinkT < 0 || (pose === 'sit' && poseT > 6);
+    const closed = this.blinkT < 0 || (pose === 'sit' && poseT > 6) || (pose === 'happy' && poseT < 1.2);
+    this.tongue.visible = pose === 'gaze' && Math.sin(t * 1.3) > -0.2;
+    this.carryG.position.y = 0.5 + (walk ? Math.abs(Math.sin(ph)) * 0.03 : 0);
     for (const e of this.eyes) e.scale.y = closed ? 0.15 : 1.2;
     this.hatSnow.visible = snow > 0.05; this.hatSnow.scale.set(0.6 + snow * 0.45, 0.2 + snow * 0.6, 0.6 + snow * 0.45);
     this.root.rotation.y = this.yaw;

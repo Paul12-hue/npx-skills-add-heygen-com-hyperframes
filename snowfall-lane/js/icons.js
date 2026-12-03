@@ -6,6 +6,16 @@ function drawIcon(ctx, kind, x, y, s, a = 1) {
   ctx.strokeStyle = 'rgba(255,226,160,0.9)'; ctx.lineWidth = 1.4; ctx.stroke();
   ctx.fillStyle = '#ffe7b0'; ctx.strokeStyle = '#ffe7b0'; ctx.lineWidth = 1.8; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   switch (kind) {
+    case 'mitten': ctx.beginPath(); ctx.moveTo(-3.5, 6); ctx.lineTo(-4, -2); ctx.quadraticCurveTo(-4, -7, 0, -7); ctx.quadraticCurveTo(4, -7, 4, -2); ctx.lineTo(3.5, 6); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.ellipse(-5, -1, 1.8, 3, -0.5, 0, 7); ctx.fill(); ctx.fillStyle = '#c8402f'; ctx.fillRect(-4, 4, 8, 2.5); break;
+    case 'cookie': ctx.beginPath(); ctx.arc(0, 0, 7, 0, 7); ctx.fill(); ctx.fillStyle = '#6a3a20'; for (const [a, b] of [[-3, -2], [2, -3], [0, 2], [3, 3], [-3, 3]]) { ctx.beginPath(); ctx.arc(a, b, 1.1, 0, 7); ctx.fill(); } break;
+    case 'star': ctx.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 3.2 : 8, an = -Math.PI / 2 + i * Math.PI / 5; ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r); } ctx.closePath(); ctx.fill(); break;
+    case 'cat': ctx.beginPath(); ctx.ellipse(0, 1, 6, 5, 0, 0, 7); ctx.fill(); for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 6, -1); ctx.lineTo(s * 5, -8); ctx.lineTo(s * 1.5, -3.5); ctx.fill(); } ctx.fillStyle = 'rgba(30,24,48,1)'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 2.4, 0, 0.9, 1.6, 0, 0, 7); ctx.fill(); } break;
+    case 'seed': for (const [a, b] of [[-3, -3], [2, -4], [4, 1], [-1, 1], [-4, 4], [1, 5]]) { ctx.beginPath(); ctx.ellipse(a, b, 1.3, 2, a * 0.2, 0, 7); ctx.fill(); } break;
+    case 'snowman': ctx.beginPath(); ctx.arc(0, 4, 5, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(0, -4.5, 3.6, 0, 7); ctx.fill(); ctx.fillStyle = '#e8803a'; ctx.beginPath(); ctx.moveTo(0, -4.5); ctx.lineTo(4.5, -4); ctx.lineTo(0, -3.6); ctx.fill(); break;
+    case 'heart': ctx.fillStyle = '#ff8a7a'; ctx.beginPath(); ctx.moveTo(0, 6); ctx.bezierCurveTo(-9, -1, -4, -8, 0, -3); ctx.bezierCurveTo(4, -8, 9, -1, 0, 6); ctx.fill(); break;
+    case 'lantern': ctx.strokeRect(-3.5, -4, 7, 9); ctx.beginPath(); ctx.moveTo(-5, -4); ctx.lineTo(0, -8); ctx.lineTo(5, -4); ctx.stroke(); ctx.beginPath(); ctx.ellipse(0, 1, 1.6, 2.6, 0, 0, 7); ctx.fill(); break;
+    case 'snowball': ctx.beginPath(); ctx.arc(0, 1, 6.5, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(160,170,210,0.8)'; ctx.beginPath(); ctx.arc(2, 3, 2.5, 0, 7); ctx.fill(); break;
+    case 'basket': ctx.beginPath(); ctx.moveTo(-6, -1); ctx.lineTo(6, -1); ctx.lineTo(4, 6); ctx.lineTo(-4, 6); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.arc(0, -1, 5, Math.PI, 0); ctx.stroke(); break;
     case 'door': ctx.strokeRect(-4.5, -7, 9, 14); ctx.beginPath(); ctx.arc(2, 1, 1, 0, 7); ctx.fill(); break;
     case 'knock': for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(-4, 0, 3 + i * 3.5, -0.7, 0.7); ctx.stroke(); } break;
     case 'listen': ctx.beginPath(); ctx.ellipse(-2, -6, 2.6, 2, -0.4, 0, 7); ctx.fill(); ctx.fillRect(0, -13 + 4, 1.4, 4); ctx.beginPath(); ctx.ellipse(-2, -1 + 3, 2.6, 2, -0.4, 0, 7); ctx.fill(); ctx.beginPath(); ctx.moveTo(0.5, 2); ctx.lineTo(0.5, -6); ctx.lineTo(5, -8); ctx.stroke(); break;

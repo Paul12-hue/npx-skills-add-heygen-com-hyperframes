@@ -267,6 +267,7 @@ const BUILD = {
       const bk = badger(R.group); bk.g.position.set(-1.5, 0, -2.6);
       let wave = 0;
       R.upd.push((t, dt) => { wave = Math.max(0, wave - dt); const k = Math.sin(t * 3.2); if (wave > 0) { bk.arms[1].rotation.x = -2.6; bk.arms[1].rotation.z = -0.3 + Math.sin(t * 12) * 0.35; bk.arms[0].rotation.x = -0.6; bk.head.rotation.x = -0.1; } else { bk.arms[0].rotation.x = -0.75 + k * 0.25; bk.arms[1].rotation.x = -0.75 - k * 0.25; bk.arms[1].rotation.z = 0; bk.head.rotation.x = 0.25 + k * 0.03; dough.scale.y = 1 - Math.abs(k) * 0.15; } bk.g.position.y = Math.abs(k) * 0.01; });
+      R.act(-1.5, -0.6, 1.2, 'basket', () => { wave = 2.2; R.G.quests.baker.go(); }, { when: () => !!(R.G.quests && R.G.quests.baker && R.G.quests.baker.ready()), py: 2.2 });
       R.act(-1.5, -0.6, 1.2, 'wave', () => { wave = 2.2; Sound.flourPuff(); for (let i = 0; i < 40; i++) R.G.soft.emit({ x: -1.5 + (Math.random() - 0.5) * 0.6, y: 1.1, z: -1.6, vx: (Math.random() - 0.5) * 1.2, vy: 0.4 + Math.random() * 0.8, vz: (Math.random() - 0.5) * 1.2 + 0.3, drag: 1.5, grav: -0.3, life: 2, size: 0.12, grow: 0.15, a: 0.5, col: [1, 0.98, 0.94] }); }, { py: 2.4 }); }
     // shelves of bread on the back wall
     { const wood = MAT.lam(T.wood('#6a4632', 13)), r = rng(55);

@@ -292,6 +292,36 @@ const Sound = {
   },
   latch() { if (!this.ready) return; const t = this.ctx.currentTime; this._noiseHit(t, { f: 2200, q: 5, dur: 0.03, vol: 0.18 }); this._noiseHit(t + 0.12, { f: 1600, q: 5, dur: 0.03, vol: 0.12 }); },
   // music box: an original little tune, plucked and bell-like
+  meow(vol = 0.5) { // a small cat somewhere
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    for (const [m, v] of [[1, 1], [2, 0.35], [3, 0.15]]) this._tone(t, { f: 520 * m, glide: 760 * m, dur: 0.18, vol: 0.05 * vol * v, att: 0.04, type: 'triangle' });
+    for (const [m, v] of [[1, 1], [2, 0.35]]) this._tone(t + 0.2, { f: 760 * m, glide: 430 * m, dur: 0.32, vol: 0.05 * vol * v, type: 'triangle' });
+  },
+  purr() {
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    for (let i = 0; i < 26; i++) this._noiseHit(t + i * 0.07, { f: 140, q: 1, type: 'lowpass', dur: 0.05, vol: 0.12 * Math.sin(Math.PI * i / 26) });
+  },
+  pickup() { // little "got it" two-note pluck
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    this._tone(t, { f: 784, dur: 0.25, vol: 0.07, type: 'triangle', verb: 0.3 }); this._tone(t + 0.09, { f: 1175, dur: 0.4, vol: 0.06, type: 'triangle', verb: 0.3 });
+  },
+  jingle() { // a side story finished: sleigh bells + a warm arpeggio
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    [523, 659, 784, 1046, 1318].forEach((f, i) => this._tone(t + i * 0.11, { f, dur: 1.2, vol: 0.06, type: 'triangle', verb: 0.5 }));
+    for (let i = 0; i < 14; i++) this._noiseHit(t + i * 0.07 + Math.random() * 0.02, { f: 7000, q: 6, dur: 0.05, vol: 0.05 });
+  },
+  sparkle() {
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    for (let i = 0; i < 6; i++) this._tone(t + i * 0.06, { f: 1800 + Math.random() * 1600, dur: 0.3, vol: 0.02, verb: 0.6 });
+  },
+  crunch() { // rolling a snowball
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    for (let i = 0; i < 8; i++) this._noiseHit(t + i * 0.06 + Math.random() * 0.03, { f: 900 + Math.random() * 600, q: 1.2, dur: 0.05, vol: 0.08 });
+  },
+  giggle() {
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    for (let i = 0; i < 4; i++) this._tone(t + i * 0.11, { f: 880 - i * 40, glide: 1000 - i * 40, dur: 0.08, vol: 0.03, type: 'triangle' });
+  },
   musicBox() {
     if (!this.ready) return 0;
     const t = this.ctx.currentTime + 0.05;

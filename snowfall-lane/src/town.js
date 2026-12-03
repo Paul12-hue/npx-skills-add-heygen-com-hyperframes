@@ -61,6 +61,7 @@ export function buildTown(B, root, W, G, addLight, act, circ) {
       if (f === 0 && o.shop) continue;
       if (f === 0 && c === doorCol) {
         const dw = 0.95, dh = 2.05;
+        (W.townDoors ||= []).push({ pos: P(x, 0, 1.0), inner: P(x, 0, 0.25), yaw: ry });
         g = boxG(dw + 0.3, dh + 0.15, 0.06); tr(g, x, (dh + 0.15) / 2, 0.03); B.add(frame, g);
         g = boxG(dw, dh, 0.08); tr(g, x, dh / 2, 0.08); B.add(doorMats[seed % doorMats.length], g, { map: 1.2 });
         g = boxG(dw + 0.6, 0.18, 0.6); tr(g, x, 0.09, 0.35); B.add(MAT.lam(T.stone('#8a88a4', 4)), g, { map: 1.5 });

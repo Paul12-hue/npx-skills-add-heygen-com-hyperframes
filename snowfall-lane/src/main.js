@@ -73,7 +73,7 @@ const bigSnow = new THREE.Points(bigGeo, new THREE.PointsMaterial({ map: T.glow(
 bigSnow.frustumCulled = false; outdoor.add(bigSnow);
 
 // the player
-const fox = new Fox(outdoor);
+const fox = G.fox = new Fox(outdoor);
 const pl = G.player = { x: -27.5, z: 1.6, yaw: Math.PI, speed: 0, vx: 0, vz: 0, pose: 'stand', poseT: 0, snow: 0.2, yOff: 0, view: null, stepT: 0,
   faceTo(x, z) { this.yaw = Math.atan2(x - this.x, z - this.z); } };
 
@@ -147,6 +147,7 @@ function findNear() {
   for (const a of list) { if (a.when && !a.when()) continue; const d = Math.hypot(pl.x - a.pos.x, pl.z - a.pos.z); if (d < a.r && d < bd) { bd = d; best = a; } }
   return best;
 }
+function puffAt(x, z, n) { const y = room ? 0 : walkY(x, z); for (let i = 0; i < n; i++) G.soft.emit({ x: x + (Math.random() - 0.5) * 0.4, y: y + 0.05, z: z + (Math.random() - 0.5) * 0.4, vx: (Math.random() - 0.5) * 1.4, vy: 0.4 + Math.random() * 0.6, vz: (Math.random() - 0.5) * 1.4, grav: -4, drag: 1.2, life: 0.7, size: 0.07, col: [0.95, 0.96, 1], a: 0.8, floor: y + 0.03 }); }
 function act() {
   if (!G.started || G.busy) return;
   if (near) { near.go(pl); near.flash = 1; }
@@ -265,11 +266,44 @@ function drawUI(dt) {
     const x = (proj.x * 0.5 + 0.5) * w, y = (-proj.y * 0.5 + 0.5) * h - Math.sin(G.time * 3) * 3;
     drawIcon(uctx, a.icon, x, y, 1.35 + a.flash * 0.5, a.vis);
   }
+  drawQuests(w, h);
   if (touch) {
     const ic = near ? near.icon : '';
     actbtn.classList.toggle('ready', !!near);
     if (ic !== lastIcon) { lastIcon = ic; acticon.clearRect(0, 0, 64, 64); if (ic) drawIcon(acticon, ic, 32, 32, 2.1, 1); }
   }
+}
+
+// speech bubbles with a picture of the wish, and a small row of quests in the corner
+function bubbleAt(x, y, icon, a, s, pips) {
+  uctx.save(); uctx.globalAlpha = a; uctx.fillStyle = 'rgba(30,24,48,0.78)';
+  uctx.beginPath(); uctx.moveTo(x - 6 * s, y + 11 * s); uctx.lineTo(x + 2 * s, y + 22 * s); uctx.lineTo(x + 6 * s, y + 10 * s); uctx.fill(); uctx.restore();
+  drawIcon(uctx, icon, x, y, s, a);
+  if (pips) { const [g, n] = pips; for (let i = 0; i < n; i++) { uctx.globalAlpha = a; uctx.fillStyle = i < g ? '#ffd890' : 'rgba(255,231,176,0.3)'; uctx.beginPath(); uctx.arc(x + (i - (n - 1) / 2) * 7 * s * 0.8, y - 17 * s, 2.2 * s, 0, 7); uctx.fill(); } uctx.globalAlpha = 1; }
+}
+function drawQuests(w, h) {
+  const Qs = G.quests; if (!Qs || !G.started) return;
+  const list = room ? (Qs.room[room.kind] ? Qs.room[room.kind]() : []) : Qs.bubbles.map((b) => b.get()).filter(Boolean);
+  for (const b of list) {
+    const d = Math.hypot(b.x - pl.x, b.z - pl.z), far = room ? 12 : 18;
+    if (d > far) continue;
+    proj.set(b.x, b.y, b.z).project(camera); if (proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1) continue;
+    const a = clamp((far - d) / 5, 0, 1) * (b.a ?? 1) * (near && Math.hypot(near.pos.x - b.x, near.pos.z - b.z) < 1.6 ? 0.25 : 0.95);
+    const x = (proj.x * 0.5 + 0.5) * w, y = (-proj.y * 0.5 + 0.5) * h - Math.sin(G.time * 2 + b.x) * 2;
+    bubbleAt(x, y, b.icon, a, (b.small ? 0.85 : 1.05) * clamp(1.4 - d / 20, 0.7, 1.3), b.pips);
+  }
+  // corner: running quests with progress, hearts for finished ones
+  const run = Qs.list.filter((q) => q.state === 'active');
+  let y = 34; const x0 = 28;
+  if (Qs.hearts || run.length) {
+    for (let i = 0; i < Qs.total; i++) { uctx.globalAlpha = i < Qs.hearts ? 0.95 : 0.3; drawMiniHeart(x0 - 8 + i * 15, 22, i < Qs.hearts); }
+    uctx.globalAlpha = 1; y = 56;
+  }
+  for (const q of run) { drawIcon(uctx, q.icon, x0, y, 1, 0.9); for (let i = 0; i < q.need; i++) { uctx.fillStyle = i < q.got ? '#ffd890' : 'rgba(255,231,176,0.3)'; uctx.beginPath(); uctx.arc(x0 + 22 + i * 9, y, 3, 0, 7); uctx.fill(); } y += 32; }
+}
+function drawMiniHeart(x, y, full) {
+  uctx.save(); uctx.translate(x, y); uctx.beginPath(); uctx.moveTo(0, 5); uctx.bezierCurveTo(-8, -1, -3, -7, 0, -2.5); uctx.bezierCurveTo(3, -7, 8, -1, 0, 5);
+  if (full) { uctx.fillStyle = '#ff8a7a'; uctx.fill(); } uctx.strokeStyle = 'rgba(255,226,160,0.8)'; uctx.lineWidth = 1.2; uctx.stroke(); uctx.restore();
 }
 
 // ------------------------------------------------------------ main loop
@@ -296,7 +330,7 @@ function frame(now) {
   const tvx = wx * maxV * im, tvz = wz * maxV * im;
   const acc = im > 0.05 ? 9 : 12;
   pl.vx = approach(pl.vx, tvx, acc, dt); pl.vz = approach(pl.vz, tvz, acc, dt);
-  if (im > 0.1 && pl.pose !== 'walk') { pl.pose = 'walk'; pl.yOff = 0; pl.view = null; }
+  if (im > 0.1 && pl.pose !== 'walk') { pl.pose = 'walk'; pl.poseDur = 0; pl.yOff = 0; pl.view = null; }
   const [nx, nz] = collide(pl.x + pl.vx * dt, pl.z + pl.vz * dt);
   pl.speed = Math.hypot(nx - pl.x, nz - pl.z) / Math.max(dt, 1e-4);
   pl.x = nx; pl.z = nz;
@@ -305,6 +339,12 @@ function frame(now) {
   pl.poseT += dt;
   if (pl.pose === 'knock' && pl.poseT > 1.3) pl.pose = 'stand';
   if (pl.pose === 'listen' && pl.poseT > 9) pl.pose = 'stand';
+  if (pl.poseDur && pl.poseT > pl.poseDur) { if (pl.pose === 'happy' && !room) puffAt(pl.x, pl.z, 10); pl.pose = 'stand'; pl.poseDur = 0; }
+  // standing still a while outdoors: look up and catch snowflakes
+  G.idleT = pl.pose === 'stand' && pl.speed < 0.1 ? (G.idleT || 0) + dt : 0;
+  if (!room && G.idleT > 7 && !fox.carry) { pl.pose = 'gaze'; pl.poseT = 0; G.idleT = 0; }
+  // running kicks up powder
+  if (!room && pl.pose === 'walk' && pl.speed > 3.4 && Math.random() < dt * 14) G.soft.emit({ x: pl.x - Math.sin(pl.yaw) * 0.3 + (Math.random() - 0.5) * 0.3, y: walkY(pl.x, pl.z) + 0.06, z: pl.z - Math.cos(pl.yaw) * 0.3 + (Math.random() - 0.5) * 0.3, vx: -pl.vx * 0.15 + (Math.random() - 0.5) * 0.6, vy: 0.6 + Math.random() * 0.8, vz: -pl.vz * 0.15 + (Math.random() - 0.5) * 0.6, grav: -4, drag: 1.2, life: 0.7, size: 0.06 + Math.random() * 0.06, col: [0.95, 0.96, 1], a: 0.8, floor: walkY(pl.x, pl.z) + 0.03 });
   // footsteps + prints
   if (pl.pose === 'walk' && pl.speed > 0.3) {
     pl.stepT -= dt * pl.speed * 1.35;
@@ -385,3 +425,4 @@ document.addEventListener('visibilitychange', () => { if (Sound.ctx) document.hi
 resize();
 G.fade = 1; G.fadeTarget = 0.35;
 requestAnimationFrame(frame);
+G.debug = { collide: (x, z) => collide(x, z), near: () => findNear(), use: () => { near = findNear(); act(); return near && near.icon; } };
