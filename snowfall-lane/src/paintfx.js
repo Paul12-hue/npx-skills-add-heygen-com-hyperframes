@@ -29,8 +29,8 @@ float lin(vec2 uv){ float z = texture2D(tDepth, uv).x; return (near * far) / (fa
 float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
 
 // small Kuwahara: flattens surfaces into soft dabs of paint without blockiness
-vec3 paint(vec2 uv){
-  vec2 px = radius / res;
+vec3 paint(vec2 uv, float k){
+  vec2 px = radius * k / res;
   vec3 m0 = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0), m3 = vec3(0.0);
   vec3 s0 = vec3(0.0), s1 = vec3(0.0), s2 = vec3(0.0), s3 = vec3(0.0);
   for (int j = 0; j <= 2; j++) for (int i = 0; i <= 2; i++){
@@ -52,60 +52,111 @@ vec3 paint(vec2 uv){
 
 void main(){
   vec2 px = 1.0 / res;
-  // gentle hand-drawn wobble that "boils" a few times a second
-  vec2 nz = texture2D(tNoise, vUv * 1.7 + boil).rg - 0.5;
-  vec2 uv = vUv + nz * px * 1.6 * radius;
-  vec3 col = paint(uv);
-  vec3 blur = texture2D(tBlur, vUv).rgb;
+  float frame = floor(time * 12.0);
+  // gate weave: the whole picture drifts a hair, as on an old projector
+  vec2 weave = vec2(sin(frame * 1.7) * 0.6, cos(frame * 2.3) * 0.9) * px * radius;
+  vec2 base = vUv + weave;
+  // hand-drawn wobble that "boils" between drawings
+  vec2 nz = texture2D(tNoise, base * 1.3 + boil).rg - 0.5;
+  vec2 uv = base + nz * px * 2.6 * radius;
+  // brush dabs: smear the picture along a slowly varying stroke direction
+  vec2 sp = base * res / radius;
+  float ang = texture2D(tNoise, sp / 900.0).r * 6.2832;
+  vec2 sdir = vec2(cos(ang), sin(ang));
+  float slen = (texture2D(tNoise, sp / 23.0 + boil * 0.05).g - 0.5) * 7.0;
+  vec2 puv = uv + sdir * slen * px * radius;
+  vec3 col = paint(puv, 2.4);
+  vec3 blur = texture2D(tBlur, base).rgb;
 
-  // watercolour: pigment pools at the edges of shapes, washes stay airy
-  float lc = luma(col), lb = luma(blur);
-  col *= 1.0 - clamp((lb - lc) * 0.9, 0.0, 0.22);
-  col = mix(col, blur, 0.08);
+  // flatten into a few soft tones, like gouache mixed on a palette
+  float lc = luma(col);
+  float band = floor(lc * 6.0) / 6.0 + smoothstep(0.3, 0.7, fract(lc * 6.0)) / 6.0;
+  col = mix(col, col * (band / max(lc, 0.02)), 0.22);
+  // pigment pools at edges, washes stay airy
+  lc = luma(col); float lb = luma(blur);
+  col *= 1.0 - clamp((lb - lc) * 1.1, 0.0, 0.28);
 
-  // ink lines from depth creases and silhouettes
+  // ink: thick, uneven, slightly broken dip-pen lines
   float d0 = lin(uv);
-  float w = (1.0 + texture2D(tNoise, vUv * 5.0 + boil * 1.7).b * 1.2) * radius;
+  float w = (1.4 + texture2D(tNoise, base * 4.0 + boil * 1.7).b * 2.0) * radius;
   float dl = lin(uv - vec2(px.x * w, 0.0)), dr = lin(uv + vec2(px.x * w, 0.0));
   float du = lin(uv - vec2(0.0, px.y * w)), dd = lin(uv + vec2(0.0, px.y * w));
   float e = (abs(dl + dr - 2.0 * d0) + abs(du + dd - 2.0 * d0)) / max(d0, 0.5);
-  float line = smoothstep(0.018, 0.07, e);
+  float line = smoothstep(0.015, 0.06, e);
   vec3 cl = texture2D(tColor, uv - vec2(px.x * w, 0.0)).rgb, cr = texture2D(tColor, uv + vec2(px.x * w, 0.0)).rgb;
   vec3 cu = texture2D(tColor, uv - vec2(0.0, px.y * w)).rgb, cd = texture2D(tColor, uv + vec2(0.0, px.y * w)).rgb;
   float ce = length(cl - cr) + length(cu - cd);
-  line = max(line, smoothstep(0.18, 0.45, ce) * 0.55);
+  line = max(line, smoothstep(0.16, 0.42, ce) * 0.6);
   float distFade = 1.0 - smoothstep(22.0, 80.0, d0);
   float sky = step(far * 0.97, d0);
-  line *= ink * mix(0.25, 1.0, distFade) * (1.0 - sky);
-  line *= smoothstep(0.1, 0.5, texture2D(tNoise, vUv * 7.0 + boil * 0.5).g + 0.3);
-  vec3 inkCol = vec3(0.16, 0.1, 0.18);
-  col = mix(col, inkCol * (0.5 + col * 0.4), line * 0.92);
+  line *= ink * mix(0.3, 1.0, distFade) * (1.0 - sky);
+  line *= smoothstep(0.05, 0.45, texture2D(tNoise, base * 5.0 + boil * 0.5).g + 0.3);
+  vec3 inkCol = vec3(0.17, 0.1, 0.12);
+  col = mix(col, inkCol * (0.5 + col * 0.35), line * 0.95);
 
-  // visible brush work: streaky dabs of gouache across every surface
-  vec2 sp = vUv * res / radius;
-  float st1 = texture2D(tNoise, vec2(sp.x / 140.0 + sp.y / 520.0, sp.y / 34.0) + boil * 0.02).r;
-  float st2 = texture2D(tNoise, vec2(sp.x / 38.0, sp.y / 150.0 - sp.x / 600.0)).g;
-  float strokes = mix(st1, st2, 0.4) - 0.5;
-  col *= 1.0 + strokes * 0.22 * (1.0 - sky * 0.6);
+  // coarse bristle marks across every surface
+  float st1 = texture2D(tNoise, vec2(dot(sp, sdir) / 260.0, dot(sp, vec2(-sdir.y, sdir.x)) / 16.0) + boil * 0.03).r;
+  float st2 = texture2D(tNoise, vec2(sp.x / 60.0 + sp.y / 300.0, sp.y / 22.0)).g;
+  float strokes = mix(st1, st2, 0.35) - 0.5;
+  col *= 1.0 + strokes * 0.42 * (1.0 - sky * 0.4);
 
-  // glow: warm light blooms softly into the night air
-  vec3 bloom = max(blur - 0.42, 0.0);
-  col += bloom * vec3(1.15, 0.85, 0.55) * glow;
-  col += blur * vec3(0.06, 0.05, 0.1) * glow; // a little atmospheric haze
+  // warm glow blooming into the night
+  vec3 bloom = max(blur - 0.4, 0.0);
+  col += bloom * vec3(1.2, 0.85, 0.5) * glow;
+  col += blur * vec3(0.07, 0.05, 0.08) * glow;
 
-  // paper and granulation
-  float paper = texture2D(tPaper, vUv * res / 700.0).r;
-  col *= mix(1.0, 0.8 + paper * 0.34, 0.65);
-  col = mix(col, col * col * 1.3, (1.0 - paper) * 0.08 * (1.0 - lc));
+  // drawn on paper: fibres, tooth catching the dry brush, cream ground
+  vec3 paperCol = vec3(0.95, 0.9, 0.8);
+  float paper = texture2D(tPaper, base * res / (520.0 * radius)).r;
+  float fib = texture2D(tPaper, base * res / (180.0 * radius) + 0.37).r;
+  float tooth = smoothstep(0.55, 0.85, paper * 0.6 + fib * 0.5);
+  col *= mix(1.0, 0.74 + paper * 0.42, 0.75);
+  // dry-brush: the paper shows through where the stroke runs thin
+  float thin = smoothstep(0.1, 0.45, strokes + 0.2) * tooth;
+  col = mix(col, paperCol * (0.55 + 0.45 * luma(col) * 1.6), thin * 0.35 * (1.0 - sky * 0.5));
+  // light areas are simply the paper left bare
+  col = mix(col, paperCol * 1.02, smoothstep(0.62, 0.95, luma(col)) * 0.35);
 
-  // grade: deep blue shadows, honeyed highlights, a touch richer colour
+  // pencil under-drawing: a second, lighter and looser outline
+  vec2 off = (texture2D(tNoise, base * 0.9 + boil.yx).rg - 0.5) * px * 5.0 * radius;
+  float p0 = lin(uv + off), pw = 1.0 * radius;
+  float pl = lin(uv + off - vec2(px.x * pw, 0.0)), pr = lin(uv + off + vec2(px.x * pw, 0.0));
+  float pu = lin(uv + off - vec2(0.0, px.y * pw)), pd = lin(uv + off + vec2(0.0, px.y * pw));
+  float pe = (abs(pl + pr - 2.0 * p0) + abs(pu + pd - 2.0 * p0)) / max(p0, 0.5);
+  float pencil = smoothstep(0.02, 0.08, pe) * (1.0 - sky) * mix(0.4, 1.0, distFade) * 0.35;
+  col = mix(col, vec3(0.35, 0.32, 0.36), pencil * (0.5 + 0.5 * paper));
+  // pencil hatching in the shadows
+  float lumH = luma(col);
+  float hatch = sin(dot(sp, vec2(0.7, 0.7)) * 0.9 + texture2D(tNoise, sp / 200.0).r * 4.0);
+  hatch = smoothstep(0.55, 0.95, hatch) * smoothstep(0.32, 0.08, lumH) * (1.0 - sky);
+  col *= 1.0 - hatch * 0.22 * (0.4 + paper);
+
+  // vintage print: faded blacks, warm cast, gentle saturation
   float lum = luma(col);
-  col = mix(vec3(lum), col, 1.18);
-  col += vec3(0.03, 0.025, 0.07) * (1.0 - lum);
-  col *= mix(vec3(1.0), vec3(1.08, 1.0, 0.88), smoothstep(0.3, 1.0, lum) * warmth);
+  col = mix(vec3(lum), col, 1.08);
+  col = col * vec3(1.04, 0.98, 0.88) + vec3(0.045, 0.035, 0.05) * (1.0 - lum);
+  col *= mix(vec3(1.0), vec3(1.07, 1.0, 0.86), smoothstep(0.3, 1.0, lum) * warmth);
+  // film grain, flicker, dust and the odd scratch, new every frame
+  vec2 fr = vec2(fract(frame * 0.6180339), fract(frame * 0.7548776));
+  float grain = texture2D(tNoise, vUv * res / 3.0 / 256.0 + fr).r - 0.5;
+  col += grain * 0.07;
+  col *= 0.97 + 0.03 * fract(sin(frame * 12.9898) * 43758.5453);
+  float dust = texture2D(tNoise, vUv * res / 512.0 * 0.6 + fr * 3.0).b;
+  col = mix(col, vec3(0.12, 0.08, 0.08), smoothstep(0.93, 0.97, dust) * 0.6);
+  float sx = fract(sin(frame * 3.17) * 917.3);
+  float scr = step(0.82, fract(sin(frame * 7.31) * 437.1)) * (1.0 - smoothstep(0.0, 0.0012, abs(vUv.x - sx - sin(vUv.y * 9.0) * 0.003)));
+  col = mix(col, vec3(0.95, 0.9, 0.8), scr * 0.35);
   vec2 q = vUv - 0.5;
-  col *= 1.0 - dot(q * vec2(1.0, 1.25), q * vec2(1.0, 1.25)) * 0.85;
-  col = mix(col, vec3(0.02, 0.015, 0.04), fade);
+  col *= 1.0 - dot(q * vec2(1.05, 1.35), q * vec2(1.05, 1.35)) * 0.9;
+  col = mix(col, vec3(0.03, 0.02, 0.03), fade);
+  // ragged edge of the painting, with the bare sheet around it
+  vec2 ed = min(vUv, 1.0 - vUv) * res / radius;
+  float edge = min(ed.x, ed.y);
+  float rag = texture2D(tNoise, vec2(vUv.x * 3.0 + vUv.y * 2.0, vUv.y * 3.0 - vUv.x) ).r * 22.0 + texture2D(tNoise, vUv * 19.0).g * 8.0;
+  float margin = 1.0 - smoothstep(6.0 + rag, 10.0 + rag, edge);
+  vec3 sheet = paperCol * (0.82 + paper * 0.2) * vec3(1.0, 0.98, 0.94);
+  col = mix(col, sheet, margin);
+  col = mix(col, col * 0.75, (1.0 - smoothstep(10.0 + rag, 16.0 + rag, edge)) * (1.0 - margin) * 0.6); // pigment pooled at the brush's edge
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`;
@@ -148,7 +199,7 @@ export class PaintFX {
     const u = this.mat.uniforms;
     u.near.value = camera.near; u.far.value = camera.far; u.time.value = t; u.fade.value = fade;
     // line boil at 8 drawings per second, like hand-inked animation
-    const b = Math.floor(t * 8);
+    const b = Math.floor(t * 12);
     if (b !== this._b) { this._b = b; u.boil.value.set(Math.random(), Math.random()); }
     const r = this.r;
     r.setRenderTarget(this.rt); r.render(scene, camera);

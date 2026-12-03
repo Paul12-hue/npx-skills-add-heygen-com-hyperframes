@@ -297,7 +297,9 @@ function frame(now) {
   G.wetT = Math.max(0, (G.wetT || 0) - dt);
   const gy = room ? 0 : walkY(pl.x, pl.z);
   fox.pos.set(pl.x, gy + pl.yOff, pl.z); fox.yaw = pl.yaw;
-  fox.animate(t, dt, pl.speed, pl.pose, pl.poseT, pl.snow);
+  // characters move "on twos": 12 drawings a second, like hand-made animation
+  G.animAcc = (G.animAcc || 0) + dt;
+  if (G.animAcc >= 1 / 12) { fox.animate(Math.floor(t * 12) / 12, G.animAcc, pl.speed, pl.pose, pl.poseT, pl.snow); G.animAcc = 0; }
   fox.shadow.visible = pl.yOff === 0;
 
   // ---- world updates
