@@ -6,7 +6,7 @@
 const Sound = {
   ctx: null, ready: false, muted: false,
   init() {
-    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume(); return; }
+    if (this.ctx) { if (this._wake) this._wake(); else if (this.ctx.state !== 'running') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     // iOS: treat the game as media playback, so it sounds right away and not only after a later tap
@@ -27,7 +27,19 @@ const Sound = {
     // iOS: play a silent buffer inside the gesture to unlock output
     const sb = ctx.createBuffer(1, 1, 22050); const ss = ctx.createBufferSource(); ss.buffer = sb; ss.connect(ctx.destination); ss.start(0);
     // keep waking the output on every touch until it really runs (Safari can start it suspended or interrupted)
-    const wake = () => { if (ctx.state !== 'running') ctx.resume(); if (this.keepAlive && this.keepAlive.paused) this.keepAlive.play().catch(() => {}); };
+    // the first few touches also start a tiny, inaudible sound through the whole mixer: on iOS that is
+    // what really opens the output (a sound effect from a button press did it, the start tap alone did not)
+    this._kicks = 0;
+    const wake = () => {
+      if (ctx.state !== 'running') ctx.resume();
+      if (this.keepAlive && this.keepAlive.paused) this.keepAlive.play().catch(() => {});
+      if (this._kicks < 8 && this.sfx) {
+        this._kicks++;
+        const b = ctx.createBuffer(1, 2205, 22050), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() - 0.5) * 1e-4;
+        const s = ctx.createBufferSource(); s.buffer = b; s.connect(this.sfx); s.start();
+      }
+    };
+    this._wake = wake;
     for (const ev of ['touchstart', 'touchend', 'pointerdown', 'click', 'keydown']) addEventListener(ev, wake, { capture: true, passive: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 
@@ -76,6 +88,7 @@ const Sound = {
     this.ready = true;
     this._musicT = ctx.currentTime + 2; this._bar = 0;
     this.setMuted(this.muted);
+    wake();
   },
   _noiseBuf(sec, brown) {
     const ctx = this.ctx, n = ctx.sampleRate * sec, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);

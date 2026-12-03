@@ -478,7 +478,7 @@ function frame(now) {
 // ------------------------------------------------------------ title, mute
 const title = document.getElementById('title'), mute = document.getElementById('mute');
 function start() { if (G.started) return; Sound.init(); G.started = true; title.classList.add('gone'); document.body.classList.add('playing'); G.fadeTarget = 0; }
-title.addEventListener('click', start); title.addEventListener('touchend', (e) => { e.preventDefault(); start(); });
+title.addEventListener('click', start); title.addEventListener('touchstart', () => start(), { passive: true }); title.addEventListener('touchend', (e) => { e.preventDefault(); start(); });
 addEventListener('keydown', () => { if (!G.started) start(); });
 function toggleMute() { Sound.init(); Sound.setMuted(!Sound.muted); mute.classList.toggle('off', Sound.muted); }
 mute.addEventListener('click', (e) => { e.stopPropagation(); toggleMute(); });
