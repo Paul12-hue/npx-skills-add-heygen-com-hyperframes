@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Snowfall Lane</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,500&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #21192b; --cream: #ffe7b0; --night: #0d0a18; }
+  html, body { margin: 0; height: 100%; background: var(--night); overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  canvas#c { image-rendering: auto; position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; }
+  #title { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; cursor: pointer; transition: opacity 1.2s ease; z-index: 5; }
+  #title.gone { opacity: 0; pointer-events: none; }
+  #title h1 { margin: 0; font-family: 'Fraunces', Georgia, serif; font-style: italic; font-weight: 500; font-size: clamp(38px, 8vh, 76px); color: #fff3d6; letter-spacing: 0.01em; text-shadow: 0 2px 0 #3a2440, 0 0 30px rgba(255, 190, 110, 0.55); }
+  #title p { margin: 0; font-family: Georgia, serif; font-size: clamp(13px, 2.4vh, 17px); color: rgba(255, 238, 205, 0.8); animation: breathe 2.6s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: 0.45; } }
+  #mute { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: 40px; height: 40px; border-radius: 50%; background: rgba(30, 24, 48, 0.55); border: 1.5px solid rgba(255, 226, 160, 0.5); z-index: 6; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  #mute svg { width: 20px; height: 20px; fill: none; stroke: var(--cream); stroke-width: 1.8; stroke-linecap: round; }
+  #mute .x { display: none; } #mute.off .w { display: none; } #mute.off .x { display: inline; }
+  #hint { position: fixed; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 18px; align-items: center; font: 13px Georgia, serif; color: rgba(255, 238, 205, 0.75); opacity: 0; transition: opacity 1s; pointer-events: none; z-index: 4; white-space: nowrap; }
+  body.playing #hint { opacity: 1; animation: hintout 1.5s 11s forwards; }
+  @keyframes hintout { to { opacity: 0; } }
+  #hint kbd { display: inline-block; min-width: 18px; padding: 2px 6px; border-radius: 5px; border: 1px solid rgba(255, 226, 160, 0.5); background: rgba(30, 24, 48, 0.6); font: 12px Georgia, serif; text-align: center; margin: 0 1px; }
+  #stickzone { position: fixed; left: 0; bottom: 0; width: 55%; height: 75%; z-index: 3; display: none; }
+  #stickbase { position: fixed; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; border: 1.5px solid rgba(255, 226, 160, 0.35); background: rgba(30, 24, 48, 0.28); opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 4; }
+  #stickbase.on { opacity: 1; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 231, 176, 0.55); transform: translate(-50%, -50%); }
+  #actbtn { position: fixed; right: max(22px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom)); width: 76px; height: 76px; border-radius: 50%; background: rgba(30, 24, 48, 0.45); border: 1.5px solid rgba(255, 226, 160, 0.3); z-index: 4; display: none; align-items: center; justify-content: center; transition: transform .1s, border-color .2s, background .2s; }
+  #actbtn.ready { border-color: rgba(255, 226, 160, 0.95); background: rgba(60, 40, 60, 0.6); box-shadow: 0 0 18px rgba(255, 190, 110, 0.35); }
+  #actbtn.press { transform: scale(0.92); }
+  #actbtn canvas { width: 52px; height: 52px; opacity: 0.25; } #actbtn.ready canvas { opacity: 1; }
+  #rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 12px; background: rgba(13, 10, 24, 0.82); z-index: 7; color: #ffe7b0; font: 15px Georgia, serif; }
+  #rotate svg { width: 64px; height: 64px; stroke: #ffe7b0; fill: none; stroke-width: 1.6; animation: tilt 2.4s ease-in-out infinite; }
+  @keyframes tilt { 50% { transform: rotate(-90deg); } }
+  @media (pointer: coarse) {
+    #stickzone, body.playing #actbtn { display: flex; }
+    #stickzone { display: block; }
+    #hint { display: none; }
+    @media (orientation: portrait) { #rotate { display: flex; } #rotate.gone { display: none; } }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title"><h1>Snowfall Lane</h1><p>tap or press any key</p></div>
+<div id="mute" aria-label="sound"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16 9c1.5 1.5 1.5 4.5 0 6M18.5 6.5c3 3 3 8 0 11"/><path class="x" d="M16 9l5 6M21 9l-5 6"/></svg></div>
+<div id="hint"><span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> walk</span><span><kbd>Shift</kbd> run</span><span><kbd>E</kbd> interact</span></div>
+<div id="stickzone"></div>
+<div id="stickbase"><div id="knob"></div></div>
+<div id="actbtn"><canvas id="acticon" width="64" height="64"></canvas></div>
+<div id="rotate"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg><span>turn your phone sideways</span></div>
+<script src="js/util.js"></script>
+<script src="js/paint.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/icons.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

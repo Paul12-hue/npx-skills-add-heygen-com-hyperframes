@@ -1,0 +1,360 @@
+// Snowfall Lane: game loop, camera, input, lights, transitions.
+import * as THREE from '../vendor/three.module.min.js';
+import { T } from './tex.js';
+import { PaintFX } from './paintfx.js';
+import { Fox } from './chars.js';
+import { Particles, V3 } from './build.js';
+import { buildVillage, walkY, zMin, STREET } from './world.js';
+import { buildRoom, ROOM } from './rooms.js';
+
+const canvas = document.getElementById('c');
+const touch = matchMedia('(pointer: coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const fx = new PaintFX(renderer);
+const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 260);
+
+// overlay for prompts
+const ui = document.createElement('canvas'); ui.id = 'ui';
+Object.assign(ui.style, { position: 'fixed', inset: '0', width: '100vw', height: '100dvh', pointerEvents: 'none', zIndex: 2 });
+document.body.appendChild(ui);
+const uctx = ui.getContext('2d');
+
+let quality = 1;
+function resize() {
+  const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+  const maxH = (touch ? 900 : 1200) * quality;
+  const s = Math.min(dpr, maxH / h);
+  const W = Math.max(320, Math.round(w * s)), H = Math.max(180, Math.round(h * s));
+  renderer.setSize(W, H, false); fx.setSize(W, H);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  const us = Math.min(devicePixelRatio || 1, 2); ui.width = w * us; ui.height = h * us; uctx.setTransform(us, 0, 0, us, 0, 0);
+}
+addEventListener('resize', resize);
+
+// ------------------------------------------------------------ game state
+const G = window.G = { time: 0, wind: 0.6, choirT: 0, mode: 'out', fade: 1, fadeTarget: 0, busy: false };
+const outdoor = new THREE.Scene();
+outdoor.background = new THREE.Color('#1c1f48');
+outdoor.fog = new THREE.Fog('#454679', 30, 120);
+const hemiOut = new THREE.HemisphereLight('#9aa4e8', '#4a3f5e', 1.5); outdoor.add(hemiOut);
+const moon = new THREE.DirectionalLight('#b8c4ff', 1.1); moon.position.set(-30, 50, 40); outdoor.add(moon);
+// sky dome: painted panorama, drawn behind everything
+{
+  const tex = T.sky();
+  const sky = new THREE.Mesh(new THREE.CylinderGeometry(200, 200, 150, 48, 1, true), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, depthWrite: false, fog: false }));
+  sky.position.y = 40; sky.renderOrder = -10; outdoor.add(sky); G.sky = sky;
+  const moonD = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow(), color: '#fff4d8', depthWrite: false, fog: false, transparent: true }));
+  moonD.scale.set(26, 26, 1); moonD.position.set(-60, 75, -150); moonD.renderOrder = -9; outdoor.add(moonD);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(5, 32), new THREE.MeshBasicMaterial({ color: '#fff6e0', fog: false, depthWrite: false })); disc.position.copy(moonD.position); disc.lookAt(0, 0, 0); disc.renderOrder = -8; outdoor.add(disc);
+}
+G.soft = new Particles(outdoor, 2200, false, T.puff());
+G.glow = new Particles(outdoor, 500, true, T.glow());
+const W = buildVillage(outdoor, G);
+
+// light pool: a few real point lights handed to the nearest glowing things
+const POOL = [];
+for (let i = 0; i < 6; i++) { const L = new THREE.PointLight('#ffb060', 0, 8, 1.6); outdoor.add(L); POOL.push({ L, src: null, cur: 0 }); }
+
+// falling snow around the camera
+const SNOW_N = touch ? 1400 : 2400;
+const snowGeo = new THREE.BufferGeometry(), sp = new Float32Array(SNOW_N * 3), sv = new Float32Array(SNOW_N);
+for (let i = 0; i < SNOW_N; i++) { sp[i * 3] = (Math.random() - 0.5) * 40; sp[i * 3 + 1] = Math.random() * 16; sp[i * 3 + 2] = (Math.random() - 0.5) * 40; sv[i] = 0.5 + Math.random(); }
+snowGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ map: T.glow(), size: 0.13, transparent: true, depthWrite: false, color: '#f4f4ff', opacity: 0.9 }));
+snow.frustumCulled = false; outdoor.add(snow);
+
+// the player
+const fox = new Fox(outdoor);
+const pl = G.player = { x: -27.5, z: 1.6, yaw: Math.PI, speed: 0, vx: 0, vz: 0, pose: 'stand', poseT: 0, snow: 0.2, yOff: 0, view: null, stepT: 0,
+  faceTo(x, z) { this.yaw = Math.atan2(x - this.x, z - this.z); } };
+
+// ------------------------------------------------------------ rooms
+const rooms = {};
+let room = null, scene = outdoor, retDoor = null;
+function getRoom(kind) {
+  if (!rooms[kind]) {
+    const s = new THREE.Scene(); s.background = new THREE.Color('#0e0a12'); s.fog = new THREE.Fog('#140c16', 14, 30);
+    s.add(new THREE.HemisphereLight('#e8c0a0', '#4a2a28', 1.25));
+    const d = new THREE.DirectionalLight('#8090e0', 0.35); d.position.set(2, 6, 8); s.add(d);
+    rooms[kind] = buildRoom(kind, s, G);
+  }
+  return rooms[kind];
+}
+function moveShared(s) { for (const p of POOL) s.add(p.L); s.add(fox.root); s.add(G.soft.points); s.add(G.glow.points); G.soft.clear(); G.glow.clear(); }
+function transition(fn) {
+  if (G.busy) return; G.busy = true; G.fadeTarget = 1;
+  setTimeout(() => { fn(); G.fadeTarget = 0; setTimeout(() => { G.busy = false; }, 450); }, 520);
+}
+G.enter = (kind, id) => {
+  Sound.door(true);
+  transition(() => {
+    const R = getRoom(kind); room = R; scene = R.scene; G.mode = 'in';
+    retDoor = W.doors[id];
+    moveShared(R.scene);
+    pl.x = R.spawn.x; pl.z = R.spawn.z; pl.yaw = R.spawn.yaw; pl.pose = 'stand'; pl.view = null; pl.yOff = 0; pl.vx = pl.vz = 0;
+    G.wetT = 9; snapCam = true;
+    if (kind === 'bakery') Sound.shopBell(); else Sound.door(false);
+  });
+};
+G.exit = () => {
+  Sound.door(true);
+  transition(() => {
+    room = null; scene = outdoor; G.mode = 'out'; moveShared(outdoor);
+    if (retDoor) { pl.x = retDoor.x; pl.z = retDoor.z + 0.4; }
+    pl.yaw = 0; pl.pose = 'stand'; pl.yOff = 0; pl.view = null; snapCam = true; camYaw = 0;
+    setTimeout(() => Sound.door(false), 200);
+  });
+};
+
+// ------------------------------------------------------------ input
+const keys = {};
+let stick = { x: 0, y: 0, id: null, ox: 0, oy: 0 }, camYaw = 0, camYawT = 0, look = { id: null, x: 0 };
+addEventListener('keydown', (e) => { keys[e.code] = true; if (['KeyE', 'Space', 'Enter'].includes(e.code)) { act(); e.preventDefault(); } if (e.code === 'KeyM') toggleMute(); });
+addEventListener('keyup', (e) => { keys[e.code] = false; });
+const zone = document.getElementById('stickzone'), base = document.getElementById('stickbase'), knob = document.getElementById('knob');
+zone.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; stick.id = t.identifier; stick.ox = t.clientX; stick.oy = t.clientY; base.style.left = t.clientX + 'px'; base.style.top = t.clientY + 'px'; base.classList.add('on'); e.preventDefault(); }, { passive: false });
+addEventListener('touchmove', (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === stick.id) { let dx = t.clientX - stick.ox, dy = t.clientY - stick.oy; const d = Math.hypot(dx, dy), m = 50; if (d > m) { dx *= m / d; dy *= m / d; } stick.x = dx / m; stick.y = dy / m; knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`; }
+    if (t.identifier === look.id) { camYawT = clamp(camYawT - (t.clientX - look.x) * 0.006, -0.7, 0.7); look.x = t.clientX; }
+  }
+}, { passive: false });
+addEventListener('touchend', (e) => { for (const t of e.changedTouches) { if (t.identifier === stick.id) { stick.id = null; stick.x = stick.y = 0; base.classList.remove('on'); knob.style.transform = ''; } if (t.identifier === look.id) look.id = null; } });
+canvas.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; if (t.clientX > innerWidth * 0.55) { look.id = t.identifier; look.x = t.clientX; } }, { passive: true });
+let mdown = false, mx = 0;
+canvas.addEventListener('mousedown', (e) => { mdown = true; mx = e.clientX; });
+addEventListener('mouseup', () => { mdown = false; });
+addEventListener('mousemove', (e) => { if (mdown) { camYawT = clamp(camYawT - (e.clientX - mx) * 0.004, -0.7, 0.7); mx = e.clientX; } });
+const actbtn = document.getElementById('actbtn'), acticon = document.getElementById('acticon').getContext('2d');
+actbtn.addEventListener('touchstart', (e) => { actbtn.classList.add('press'); act(); e.preventDefault(); }, { passive: false });
+actbtn.addEventListener('touchend', () => actbtn.classList.remove('press'));
+
+// ------------------------------------------------------------ interaction
+let near = null, lastIcon = '';
+function findNear() {
+  const list = room ? room.acts : W.acts; let best = null, bd = 1e9;
+  for (const a of list) { if (a.when && !a.when()) continue; const d = Math.hypot(pl.x - a.pos.x, pl.z - a.pos.z); if (d < a.r && d < bd) { bd = d; best = a; } }
+  return best;
+}
+function act() {
+  if (!G.started || G.busy) return;
+  if (near) { near.go(pl); near.flash = 1; }
+}
+
+// ------------------------------------------------------------ physics
+function collide(nx, nz) {
+  const rad = 0.3, boxes = room ? room.boxes : W.boxes, circles = room ? room.circles : W.circles;
+  for (const b of boxes) {
+    if (nx > b.x0 - rad && nx < b.x1 + rad && nz > b.z0 - rad && nz < b.z1 + rad) {
+      const dl = nx - (b.x0 - rad), dr = b.x1 + rad - nx, dt = nz - (b.z0 - rad), db = b.z1 + rad - nz, m = Math.min(dl, dr, dt, db);
+      if (m === dl) nx = b.x0 - rad; else if (m === dr) nx = b.x1 + rad; else if (m === dt) nz = b.z0 - rad; else nz = b.z1 + rad;
+    }
+  }
+  for (const c of circles) { const dx = nx - c.x, dz = nz - c.z, d = Math.hypot(dx, dz), r = c.r + rad; if (d < r && d > 1e-4) { nx = c.x + dx / d * r; nz = c.z + dz / d * r; } }
+  if (room) { nx = clamp(nx, ROOM.x0, ROOM.x1); nz = clamp(nz, ROOM.z0, ROOM.z1); }
+  else { nx = clamp(nx, STREET.x0, STREET.x1); nz = clamp(nz, zMin(nx), STREET.z1); }
+  return [nx, nz];
+}
+function surface() {
+  if (!room) { if (Math.abs(pl.x + 48.5) < 4.3 && pl.z > -5 && pl.z < 6) return 'stone'; return 'snow'; }
+  if (room.kind === 'bakery') return 'stone';
+  return 'wood';
+}
+function placePrint(wet) {
+  const P = wet ? room && room.prints : W.prints; if (!P) return;
+  const side = (P._s = -(P._s || 1)), yaw = pl.yaw, px = pl.x + Math.cos(yaw) * side * 0.1, pz = pl.z - Math.sin(yaw) * side * 0.1;
+  const i = P.next; P.next = P.next + 1 >= P.N ? P.fixed : P.next + 1;
+  P.put(i, px, pz, yaw, 0.8); P.mesh.count = Math.max(P.mesh.count, i + 1); P.mesh.instanceMatrix.needsUpdate = true;
+}
+function roomPrints(R) {
+  if (R.prints) return;
+  const N = 40, mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.16, 0.24), new THREE.MeshBasicMaterial({ map: T.sil('print'), color: '#3a3050', transparent: true, opacity: 0.5, depthWrite: false }), N);
+  mesh.count = 0; R.group.add(mesh);
+  const M4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+  R.prints = { mesh, N, fixed: 0, next: 0, put(i, x, z, yaw, s) { q.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, yaw + Math.PI, 'YXZ')); M4.compose(V3(x, 0.015, z), q, V3(s, s, s)); mesh.setMatrixAt(i, M4); } };
+}
+
+// ------------------------------------------------------------ camera
+let snapCam = true;
+const camPos = V3(0, 4, 10), camLook = V3(0, 1, 0);
+function updateCamera(dt) {
+  camYaw = approach(camYaw, camYawT, 2.5, dt);
+  if (keys.KeyQ) camYawT = clamp(camYawT + dt * 1.2, -0.7, 0.7);
+  if (keys.KeyR) camYawT = clamp(camYawT - dt * 1.2, -0.7, 0.7);
+  let tp, tl;
+  if (room) {
+    const cx = clamp(pl.x, -2.4, 2.4);
+    tp = V3(cx * 0.85, 2.55, 7.6); tl = V3(cx * 0.95, 1.45, -1.2);
+    camera.fov = approach(camera.fov, 46, 20, dt);
+  } else {
+    let yaw = camYaw, dist = 8.6, h = 3.7, ahead = 0;
+    if (pl.z < -6) { dist = 8; h = 3.0; } // in the square: pull in under the tree
+    if (pl.view) { yaw = pl.view.yaw; dist = pl.view.dist; h = pl.view.h; }
+    ahead = clamp(pl.vx * 0.35, -1.2, 1.2);
+    const fx0 = pl.x + ahead, fz0 = pl.z;
+    tp = V3(fx0 + Math.sin(yaw) * dist, walkY(pl.x, pl.z) + h, fz0 + Math.cos(yaw) * dist);
+    tp.y = Math.max(tp.y, walkY(tp.x, tp.z) + 1.4);
+    tl = V3(fx0 - Math.sin(yaw) * 2.0, walkY(pl.x, pl.z) + 1.35, fz0 - Math.cos(yaw) * 2.0);
+    camera.fov = approach(camera.fov, 50, 20, dt);
+  }
+  if (snapCam) { camPos.copy(tp); camLook.copy(tl); snapCam = false; }
+  const k = 1 - Math.exp(-dt * 3.2);
+  camPos.lerp(tp, k); camLook.lerp(tl, 1 - Math.exp(-dt * 5));
+  camera.position.copy(camPos); camera.lookAt(camLook); camera.updateProjectionMatrix();
+}
+
+// ------------------------------------------------------------ lights
+let poolT = 0;
+function updateLights(dt, t) {
+  const list = room ? room.lights : W.lights;
+  poolT -= dt;
+  if (poolT <= 0) {
+    poolT = 0.3;
+    const ref = room ? V3(pl.x, 1, pl.z) : V3((pl.x + camera.position.x) / 2, 1, (pl.z * 2 + camera.position.z) / 3 - 2);
+    const cand = list.filter((s) => s.power > 0.01).map((s) => ({ s, d: s.pos.distanceToSquared(ref) - s.power * 4 })).sort((a, b) => a.d - b.d).slice(0, POOL.length).map((o) => o.s);
+    // keep lights on the same source where possible to avoid pops
+    const free = POOL.filter((p) => !cand.includes(p.src)); for (const p of free) p.src = null;
+    for (const s of cand) if (!POOL.some((p) => p.src === s)) { const p = POOL.find((q) => !q.src); if (p) { p.src = s; p.cur = 0; } }
+  }
+  for (const p of POOL) {
+    const s = p.src;
+    if (!s) { p.cur = approach(p.cur, 0, 6, dt); p.L.intensity = p.cur; continue; }
+    const fl = s.flick ? 1 - s.flick * 0.35 * (0.5 + 0.5 * noise1(t * 9 + s.pos.x, 2)) : 1;
+    const target = s.power * fl * (room ? 11 : 9);
+    p.cur = approach(p.cur, target, 30, dt);
+    p.L.intensity = p.cur; p.L.position.copy(s.pos); p.L.color.copy(s.col); p.L.distance = s.dist * 1.6; p.L.decay = 1.5;
+  }
+}
+
+// ------------------------------------------------------------ prompts
+const proj = V3();
+function drawUI(dt) {
+  const w = innerWidth, h = innerHeight; uctx.clearRect(0, 0, w, h);
+  near = G.started && !G.busy ? findNear() : null;
+  if (pl.pose === 'sit' && near && near.icon === 'sit') near = null;
+  const list = room ? room.acts : W.acts;
+  for (const a of list) {
+    a.vis = approach(a.vis || 0, a === near ? 1 : 0, 6, dt);
+    a.flash = Math.max(0, (a.flash || 0) - dt * 2);
+    if (a.vis < 0.02) continue;
+    proj.set(a.pos.x, (room ? 0 : walkY(a.pos.x, a.pos.z)) + a.py, a.pos.z).project(camera);
+    if (proj.z > 1) continue;
+    const x = (proj.x * 0.5 + 0.5) * w, y = (-proj.y * 0.5 + 0.5) * h - Math.sin(G.time * 3) * 3;
+    drawIcon(uctx, a.icon, x, y, 1.35 + a.flash * 0.5, a.vis);
+  }
+  if (touch) {
+    const ic = near ? near.icon : '';
+    actbtn.classList.toggle('ready', !!near);
+    if (ic !== lastIcon) { lastIcon = ic; acticon.clearRect(0, 0, 64, 64); if (ic) drawIcon(acticon, ic, 32, 32, 2.1, 1); }
+  }
+}
+
+// ------------------------------------------------------------ main loop
+let last = performance.now(), fpsAcc = 0, fpsN = 0, fpsCheck = 0;
+G.fps = 60;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (document.hidden) { last = now; return; }
+  let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const t = G.time += dt;
+  G.wind = 0.6 + 0.4 * noise1(t * 0.1, 7) + 0.3 * noise1(t * 0.43, 9);
+
+  // ---- player movement
+  let ix = 0, iz = 0;
+  if (G.started && !G.busy) {
+    ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + stick.x;
+    iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + stick.y;
+  }
+  let im = Math.hypot(ix, iz); if (im > 1) { ix /= im; iz /= im; im = 1; }
+  const run = keys.ShiftLeft || keys.ShiftRight || (touch && im > 0.92);
+  const cy = room ? 0 : camYaw + (pl.view ? 0 : 0);
+  const wx = ix * Math.cos(cy) + iz * Math.sin(cy), wz = -ix * Math.sin(cy) + iz * Math.cos(cy);
+  const maxV = (run ? 4.3 : 2.3) * (room ? 0.85 : 1) * (pl.snow > 0 && !room ? 1 : 1);
+  const tvx = wx * maxV * im, tvz = wz * maxV * im;
+  const acc = im > 0.05 ? 9 : 12;
+  pl.vx = approach(pl.vx, tvx, acc, dt); pl.vz = approach(pl.vz, tvz, acc, dt);
+  if (im > 0.1 && pl.pose !== 'walk') { pl.pose = 'walk'; pl.yOff = 0; pl.view = null; }
+  const [nx, nz] = collide(pl.x + pl.vx * dt, pl.z + pl.vz * dt);
+  pl.speed = Math.hypot(nx - pl.x, nz - pl.z) / Math.max(dt, 1e-4);
+  pl.x = nx; pl.z = nz;
+  if (pl.speed > 0.15) { const ty = Math.atan2(pl.vx, pl.vz); let d = ty - pl.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); pl.yaw += d * Math.min(1, dt * 10); }
+  else if (pl.pose === 'walk') pl.pose = 'stand';
+  pl.poseT += dt;
+  if (pl.pose === 'knock' && pl.poseT > 1.3) pl.pose = 'stand';
+  if (pl.pose === 'listen' && pl.poseT > 9) pl.pose = 'stand';
+  // footsteps + prints
+  if (pl.pose === 'walk' && pl.speed > 0.3) {
+    pl.stepT -= dt * pl.speed * 1.35;
+    if (pl.stepT <= 0) { pl.stepT = 1; Sound.step(surface(), 0, run ? 1.1 : 0.8); if (!room) placePrint(false); else if (G.wetT > 0) { roomPrints(room); placePrint(true); } }
+  }
+  // hat snow piles up outside, melts indoors or by a fire
+  let fireAmt = 0;
+  for (const f of (room ? room.fires : W.fires || [])) { const d = Math.hypot(pl.x - f.x, pl.z - f.z); fireAmt = Math.max(fireAmt, f.level * clamp(1 - d / f.range, 0, 1)); }
+  if (room) { pl.snow = Math.max(0, pl.snow - dt * (0.05 + fireAmt * 0.2)); if (pl.snow > 0.05 && Math.random() < dt * 2) G.soft.emit({ x: pl.x, y: 1.3, z: pl.z, vy: -2, grav: -6, life: 0.5, size: 0.03, col: [0.7, 0.8, 1], a: 0.8, floor: 0.02 }); }
+  else { pl.snow = clamp(pl.snow + dt * (pl.speed < 0.2 ? 0.02 : 0.008) - (pl.pose === 'warm' ? dt * 0.25 : 0) - fireAmt * dt * 0.1, 0, 1); if (pl.pose === 'warm' && pl.snow > 0.02 && Math.random() < dt * 3) G.soft.emit({ x: pl.x, y: 1.4, z: pl.z, vy: 0.4, life: 1.5, size: 0.15, grow: 0.2, a: 0.25, col: [1, 1, 1] }); }
+  G.wetT = Math.max(0, (G.wetT || 0) - dt);
+  const gy = room ? 0 : walkY(pl.x, pl.z);
+  fox.pos.set(pl.x, gy + pl.yOff, pl.z); fox.yaw = pl.yaw;
+  fox.animate(t, dt, pl.speed, pl.pose, pl.poseT, pl.snow);
+  fox.shadow.visible = pl.yOff === 0;
+
+  // ---- world updates
+  const list = room ? room.upd : W.upd;
+  for (const u of list) u(t, dt, pl, camera);
+  if (!room) {
+    // chimney smoke for chimneys near the view
+    for (const c of W.chimneys) {
+      if (Math.abs(c.pos.x - pl.x) > 40) continue;
+      if (Math.random() < dt * c.amt * (c.far ? 1.2 : 3)) G.soft.emit({ x: c.pos.x, y: c.pos.y, z: c.pos.z, vy: 0.7 + Math.random() * 0.3, vx: 0.2, life: c.far ? 5 : 7, size: c.far ? 0.9 : 0.6, grow: 0.5, a: 0.3, col: [0.62, 0.62, 0.76], windK: 0.6, drag: 0.15, jitter: 0.3 });
+    }
+    // snow
+    const p = snowGeo.attributes.position.array, cxp = camera.position.x, czp = camera.position.z;
+    for (let i = 0; i < SNOW_N; i++) {
+      let x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2];
+      y -= dt * 1.05 * sv[i]; x += dt * (G.wind * 0.8 + Math.sin(t * sv[i] + i) * 0.3); z += dt * Math.cos(t * 0.7 + i) * 0.2;
+      if (y < -1) y += 17;
+      if (x - cxp > 20) x -= 40; else if (x - cxp < -20) x += 40;
+      if (z - czp > 20) z -= 40; else if (z - czp < -20) z += 40;
+      p[i * 3] = x; p[i * 3 + 1] = y; p[i * 3 + 2] = z;
+    }
+    snowGeo.attributes.position.needsUpdate = true;
+    snow.position.y = Math.max(-2, walkY(cxp, czp) - 2);
+    // now and then a clump of snow slides off a roof near you
+    if (Math.random() < dt * 0.05) { const x = pl.x + (Math.random() - 0.5) * 14; for (let i = 0; i < 50; i++) G.soft.emit({ x: x + (Math.random() - 0.5) * 0.8, y: 4.4 + Math.random() * 0.4, z: -4.7, vx: (Math.random() - 0.5) * 0.3, vy: -0.5, vz: 0.6, grav: -7, drag: 0.5, life: 1.8, size: 0.07 + Math.random() * 0.06, col: [0.95, 0.96, 1], floor: 0.05 }); if (Math.abs(x - pl.x) < 9) setTimeout(() => Sound.poof(0.25), 500); }
+    G.sky.position.x = camera.position.x * 0.9; G.sky.position.z = camera.position.z * 0.9;
+  }
+  G.soft.update(dt, G.wind); G.glow.update(dt, G.wind);
+  updateLights(dt, t);
+  updateCamera(dt);
+
+  // ---- audio
+  Sound.update(dt, { indoor: !!room, fire: fireAmt, musicVol: room ? 0.55 : 0.32, windMul: room ? 0.6 : 0.8 + G.wind * 0.4 });
+
+  // ---- render
+  G.fade = approach(G.fade, G.fadeTarget, 2.2, dt);
+  fx.mat.uniforms.warmth.value = room ? 1.1 : 0.9; fx.mat.uniforms.glow.value = room ? 0.55 : 1.0;
+  fx.render(scene, camera, t, G.fade);
+  drawUI(dt);
+
+  // adaptive resolution: keep it smooth on phones
+  fpsAcc += dt; fpsN++;
+  if (fpsAcc > 2) { G.fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; fpsCheck++;
+    if (G.fps < 42 && quality > 0.5) { quality -= 0.1; resize(); } else if (G.fps > 57 && quality < 1 && fpsCheck > 3) { quality = Math.min(1, quality + 0.05); resize(); } }
+}
+
+// ------------------------------------------------------------ title, mute
+const title = document.getElementById('title'), mute = document.getElementById('mute');
+function start() { if (G.started) return; Sound.init(); G.started = true; title.classList.add('gone'); document.body.classList.add('playing'); G.fadeTarget = 0; }
+title.addEventListener('click', start); title.addEventListener('touchend', (e) => { e.preventDefault(); start(); });
+addEventListener('keydown', () => { if (!G.started) start(); });
+function toggleMute() { Sound.init(); Sound.setMuted(!Sound.muted); mute.classList.toggle('off', Sound.muted); }
+mute.addEventListener('click', (e) => { e.stopPropagation(); toggleMute(); });
+mute.addEventListener('touchend', (e) => { e.preventDefault(); e.stopPropagation(); toggleMute(); });
+document.getElementById('rotate').addEventListener('click', (e) => e.currentTarget.classList.add('gone'));
+document.addEventListener('visibilitychange', () => { if (Sound.ctx) document.hidden ? Sound.ctx.suspend() : Sound.ctx.resume(); });
+
+resize();
+G.fade = 1; G.fadeTarget = 0.35;
+requestAnimationFrame(frame);
