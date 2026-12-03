@@ -177,3 +177,32 @@ export function cat(parent, col = '#d88a3a') {
   part(tail, CAP(0.035, 0.3), col, 0, 0, 0.18).rotation.x = Math.PI / 2;
   return { g, tail, head };
 }
+
+// villagers: small animal folk out for the evening, some carrying lanterns
+export function villager(parent, o = {}) {
+  const g = new THREE.Group(); parent.add(g);
+  const body = new THREE.Group(); g.add(body);
+  const fur = o.fur || '#a8886a', coat = o.coat || '#6a4a7a', s = o.scale || 1;
+  part(body, CAP(0.22, 0.42), coat, 0, 0.68, 0);
+  part(body, new THREE.CylinderGeometry(0.2, 0.3, 0.35, 12), coat, 0, 0.42, 0);
+  part(body, new THREE.TorusGeometry(0.16, 0.06, 6, 14), o.scarf || '#c8402f', 0, 0.98, 0, 1, 1, 1, 0.015).rotation.x = Math.PI / 2;
+  const legs = [];
+  for (const x of [-0.1, 0.1]) { const hip = new THREE.Group(); hip.position.set(x, 0.3, 0); body.add(hip); part(hip, CAP(0.06, 0.12), '#2a2230', 0, -0.12, 0); part(hip, S(), '#2a2230', 0, -0.27, 0.04, 0.07, 0.05, 0.1, 0.01); legs.push(hip); }
+  const arms = [];
+  for (const x of [-0.25, 0.25]) { const sh = new THREE.Group(); sh.position.set(x, 0.88, 0); body.add(sh); part(sh, CAP(0.06, 0.24), coat, 0, -0.16, 0); part(sh, S(0.065), fur, 0, -0.33, 0); arms.push(sh); }
+  const head = new THREE.Group(); head.position.set(0, 1.22, 0.02); body.add(head);
+  part(head, S(), fur, 0, 0, 0, 0.22, 0.21, 0.21);
+  const sn = part(head, C(0.09, 0.18, 10), fur, 0, -0.05, 0.2); sn.rotation.x = Math.PI / 2;
+  part(head, S(0.035), '#1e1418', 0, -0.04, 0.3, 1, 0.8, 1, 0);
+  for (const x of [-0.08, 0.08]) { const e = part(head, S(0.032), '#1e1418', x, 0.04, 0.17, 0.9, 1.2, 0.5, 0); part(e, S(0.01), '#ffffff', 0.01, 0.012, 0.025, 1, 1, 1, 0); }
+  if (o.ears === 'long') for (const x of [-0.07, 0.07]) { const e = part(head, CAP(0.045, 0.3), fur, x, 0.32, -0.02); e.rotation.z = -x * 1.5; }
+  else if (o.ears === 'round') for (const x of [-0.15, 0.15]) part(head, S(0.07), fur, x, 0.16, 0, 1, 1, 0.5);
+  else for (const x of [-0.12, 0.12]) { const e = part(head, C(0.07, 0.16, 4), fur, x, 0.2, 0, 1, 1, 0.5); e.rotation.z = -x * 2; }
+  if (o.hat === 'top') { part(head, new THREE.CylinderGeometry(0.15, 0.15, 0.24, 12), '#2a2230', 0, 0.28, -0.02); part(head, new THREE.CylinderGeometry(0.24, 0.24, 0.03, 14), '#2a2230', 0, 0.17, -0.02); }
+  else if (o.hat) { part(head, new THREE.SphereGeometry(0.21, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), o.hat, 0, 0.08, -0.01, 1.02, 1.1, 1.02); part(head, S(0.06), '#f2ead8', 0, 0.32, -0.02); }
+  let lantern = null;
+  if (o.lantern) { lantern = new THREE.Group(); lantern.position.set(0, -0.42, 0.04); arms[1].add(lantern); part(lantern, new THREE.CylinderGeometry(0.004, 0.004, 0.12, 3), '#2a2230', 0, 0.02, 0, 1, 1, 1, 0); const gl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.13, 0.1), MAT.glow('#ffd890')); gl.position.y = -0.1; lantern.add(gl); part(lantern, C(0.08, 0.06, 4), '#2a2230', 0, -0.01, 0, 1, 1, 1, 0); }
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 16), new THREE.MeshBasicMaterial({ color: '#2a2a5a', transparent: true, opacity: 0.3, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; g.add(shadow);
+  g.scale.setScalar(s);
+  return { g, body, legs, arms, head, lantern };
+}

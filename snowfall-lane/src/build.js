@@ -67,6 +67,7 @@ export class Batch {
   add(mat, geo, opts = {}) {
     let g = this.groups.get(mat); if (!g) { g = []; this.groups.set(mat, g); }
     const gg = geo.index ? geo.toNonIndexed() : geo;
+    if (this.xf) gg.applyMatrix4(this.xf);
     if (!gg.attributes.uv) gg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(gg.attributes.position.count * 2), 2));
     if (opts.map) boxMap(gg, opts.map);
     g.push(gg);
@@ -294,4 +295,34 @@ export class Particles {
     this.geo.setDrawRange(0, n);
   }
   clear() { this.list.length = 0; }
+}
+
+// ------------------------------------------- christmas lights (one draw call)
+const bVert = `
+attribute vec3 tint; attribute float phase; attribute float size; uniform float time; uniform float scale; varying vec3 vC; varying float vA;
+void main(){ vC = tint; float tw = 0.62 + 0.38 * sin(time * (1.3 + fract(phase * 7.1) * 2.2) + phase * 6.2831);
+  vA = tw; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * scale / -mv.z * (0.85 + 0.3 * tw); gl_Position = projectionMatrix * mv; }`;
+const bFrag = `uniform sampler2D map; varying vec3 vC; varying float vA;
+void main(){ float a = texture2D(map, gl_PointCoord).a; float core = smoothstep(0.55, 0.9, a); gl_FragColor = vec4(mix(vC, vec3(1.0, 0.97, 0.9), core * 0.7) * a * vA * 1.6, 1.0); if (a < 0.02) discard; }`;
+export class Bulbs {
+  constructor() { this.p = []; this.c = []; this.ph = []; this.s = []; }
+  add(pos, col, size = 0.32) { this.p.push(pos.x, pos.y, pos.z); const c = new THREE.Color(col); this.c.push(c.r, c.g, c.b); this.ph.push(Math.random()); this.s.push(size); }
+  // a sagging string of lights between two points
+  string(a, b, sag, col, step = 0.38, B = null) {
+    const L = a.distanceTo(b), n = Math.max(2, Math.round(L / step)), cols = Array.isArray(col) ? col : [col];
+    const pts = [];
+    for (let i = 0; i <= n; i++) { const t = i / n, p = a.clone().lerp(b, t); p.y -= Math.sin(t * Math.PI) * sag; pts.push(p); if (i > 0 && i < n) this.add(p.clone().add(new THREE.Vector3(0, -0.06, 0)), cols[i % cols.length]); }
+    if (B) B.add(MAT.col('#2a2230'), new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 2, 0.012, 3));
+  }
+  build(parent) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('tint', new THREE.Float32BufferAttribute(this.c, 3));
+    g.setAttribute('phase', new THREE.Float32BufferAttribute(this.ph, 1));
+    g.setAttribute('size', new THREE.Float32BufferAttribute(this.s, 1));
+    this.mat = new THREE.ShaderMaterial({ vertexShader: bVert, fragmentShader: bFrag, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { map: { value: T.glow() }, time: { value: 0 }, scale: { value: 400 } } });
+    this.points = new THREE.Points(g, this.mat); this.points.frustumCulled = false; parent.add(this.points);
+    return this;
+  }
+  get count() { return this.s.length; }
 }

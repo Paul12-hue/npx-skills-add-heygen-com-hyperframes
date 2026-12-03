@@ -28,6 +28,7 @@ function resize() {
   const s = Math.min(dpr, maxH / h);
   const W = Math.max(320, Math.round(w * s)), H = Math.max(180, Math.round(h * s));
   renderer.setSize(W, H, false); fx.setSize(W, H);
+  G.pointScale = H * 1.07;
   camera.aspect = w / h; camera.updateProjectionMatrix();
   const us = Math.min(devicePixelRatio || 1, 2); ui.width = w * us; ui.height = h * us; uctx.setTransform(us, 0, 0, us, 0, 0);
 }
@@ -55,15 +56,21 @@ const W = buildVillage(outdoor, G);
 
 // light pool: a few real point lights handed to the nearest glowing things
 const POOL = [];
-for (let i = 0; i < 6; i++) { const L = new THREE.PointLight('#ffb060', 0, 8, 1.6); outdoor.add(L); POOL.push({ L, src: null, cur: 0 }); }
+for (let i = 0; i < 8; i++) { const L = new THREE.PointLight('#ffb060', 0, 8, 1.6); outdoor.add(L); POOL.push({ L, src: null, cur: 0 }); }
 
 // falling snow around the camera
-const SNOW_N = touch ? 1400 : 2400;
+const SNOW_N = touch ? 3200 : 5000;
 const snowGeo = new THREE.BufferGeometry(), sp = new Float32Array(SNOW_N * 3), sv = new Float32Array(SNOW_N);
-for (let i = 0; i < SNOW_N; i++) { sp[i * 3] = (Math.random() - 0.5) * 40; sp[i * 3 + 1] = Math.random() * 16; sp[i * 3 + 2] = (Math.random() - 0.5) * 40; sv[i] = 0.5 + Math.random(); }
+for (let i = 0; i < SNOW_N; i++) { sp[i * 3] = (Math.random() - 0.5) * 40; sp[i * 3 + 1] = Math.random() * 18; sp[i * 3 + 2] = (Math.random() - 0.5) * 40; sv[i] = 0.5 + Math.random(); }
 snowGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ map: T.glow(), size: 0.13, transparent: true, depthWrite: false, color: '#f4f4ff', opacity: 0.9 }));
+const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ map: T.glow(), size: 0.16, transparent: true, depthWrite: false, color: '#f4f4ff', opacity: 0.95 }));
 snow.frustumCulled = false; outdoor.add(snow);
+// big soft flakes drifting right past the lens
+const BIG_N = 220, bigGeo = new THREE.BufferGeometry(), bp = new Float32Array(BIG_N * 3);
+for (let i = 0; i < BIG_N; i++) { bp[i * 3] = (Math.random() - 0.5) * 14; bp[i * 3 + 1] = Math.random() * 10; bp[i * 3 + 2] = (Math.random() - 0.5) * 14; }
+bigGeo.setAttribute('position', new THREE.BufferAttribute(bp, 3));
+const bigSnow = new THREE.Points(bigGeo, new THREE.PointsMaterial({ map: T.glow(), size: 0.42, transparent: true, depthWrite: false, color: '#ffffff', opacity: 0.7 }));
+bigSnow.frustumCulled = false; outdoor.add(bigSnow);
 
 // the player
 const fox = new Fox(outdoor);
@@ -75,9 +82,9 @@ const rooms = {};
 let room = null, scene = outdoor, retDoor = null;
 function getRoom(kind) {
   if (!rooms[kind]) {
-    const s = new THREE.Scene(); s.background = new THREE.Color('#0e0a12'); s.fog = new THREE.Fog('#140c16', 14, 30);
-    s.add(new THREE.HemisphereLight('#e8c0a0', '#4a2a28', 1.25));
-    const d = new THREE.DirectionalLight('#8090e0', 0.35); d.position.set(2, 6, 8); s.add(d);
+    const s = new THREE.Scene(); s.background = new THREE.Color('#0e0a12'); s.fog = new THREE.Fog('#2a1a18', 18, 40);
+    s.add(new THREE.HemisphereLight('#ffe0c0', '#6a4a40', 2.3));
+    const d = new THREE.DirectionalLight('#ffd8b0', 0.8); d.position.set(2, 6, 8); s.add(d);
     rooms[kind] = buildRoom(kind, s, G);
   }
   return rooms[kind];
@@ -103,14 +110,14 @@ G.exit = () => {
   transition(() => {
     room = null; scene = outdoor; G.mode = 'out'; moveShared(outdoor);
     if (retDoor) { pl.x = retDoor.x; pl.z = retDoor.z + 0.4; }
-    pl.yaw = 0; pl.pose = 'stand'; pl.yOff = 0; pl.view = null; snapCam = true; camYaw = 0;
+    pl.yaw = 0; pl.pose = 'stand'; pl.yOff = 0; pl.view = null; snapCam = true; camYaw = camYawT = 0;
     setTimeout(() => Sound.door(false), 200);
   });
 };
 
 // ------------------------------------------------------------ input
 const keys = {};
-let stick = { x: 0, y: 0, id: null, ox: 0, oy: 0 }, camYaw = 0, camYawT = 0, look = { id: null, x: 0 };
+let stick = { x: 0, y: 0, id: null, ox: 0, oy: 0 }, camYaw = 0, camYawT = 0, camH = 3.6, camDist = 8.5, lastDrag = -9, look = { id: null, x: 0, y: 0 };
 addEventListener('keydown', (e) => { keys[e.code] = true; if (['KeyE', 'Space', 'Enter'].includes(e.code)) { act(); e.preventDefault(); } if (e.code === 'KeyM') toggleMute(); });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 const zone = document.getElementById('stickzone'), base = document.getElementById('stickbase'), knob = document.getElementById('knob');
@@ -118,15 +125,17 @@ zone.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; stic
 addEventListener('touchmove', (e) => {
   for (const t of e.changedTouches) {
     if (t.identifier === stick.id) { let dx = t.clientX - stick.ox, dy = t.clientY - stick.oy; const d = Math.hypot(dx, dy), m = 50; if (d > m) { dx *= m / d; dy *= m / d; } stick.x = dx / m; stick.y = dy / m; knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`; }
-    if (t.identifier === look.id) { camYawT = clamp(camYawT - (t.clientX - look.x) * 0.006, -0.7, 0.7); look.x = t.clientX; }
+    if (t.identifier === look.id) { camYawT -= (t.clientX - look.x) * 0.008; camH = clamp(camH + (t.clientY - look.y) * 0.02, 1.8, 7); look.x = t.clientX; look.y = t.clientY; lastDrag = G.time; }
   }
 }, { passive: false });
 addEventListener('touchend', (e) => { for (const t of e.changedTouches) { if (t.identifier === stick.id) { stick.id = null; stick.x = stick.y = 0; base.classList.remove('on'); knob.style.transform = ''; } if (t.identifier === look.id) look.id = null; } });
-canvas.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; if (t.clientX > innerWidth * 0.55) { look.id = t.identifier; look.x = t.clientX; } }, { passive: true });
+canvas.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; if (look.id === null) { look.id = t.identifier; look.x = t.clientX; look.y = t.clientY; } }, { passive: true });
 let mdown = false, mx = 0;
 canvas.addEventListener('mousedown', (e) => { mdown = true; mx = e.clientX; });
 addEventListener('mouseup', () => { mdown = false; });
-addEventListener('mousemove', (e) => { if (mdown) { camYawT = clamp(camYawT - (e.clientX - mx) * 0.004, -0.7, 0.7); mx = e.clientX; } });
+let my = 0;
+canvas.addEventListener('mousedown', (e) => { my = e.clientY; });
+addEventListener('mousemove', (e) => { if (mdown) { camYawT -= (e.clientX - mx) * 0.006; camH = clamp(camH + (e.clientY - my) * 0.015, 1.8, 7); mx = e.clientX; my = e.clientY; lastDrag = G.time; } });
 const actbtn = document.getElementById('actbtn'), acticon = document.getElementById('acticon').getContext('2d');
 actbtn.addEventListener('touchstart', (e) => { actbtn.classList.add('press'); act(); e.preventDefault(); }, { passive: false });
 actbtn.addEventListener('touchend', () => actbtn.classList.remove('press'));
@@ -179,30 +188,42 @@ function roomPrints(R) {
 // ------------------------------------------------------------ camera
 let snapCam = true;
 const camPos = V3(0, 4, 10), camLook = V3(0, 1, 0);
+function camBlocked(x, z) {
+  for (const b of W.boxes) if (x > b.x0 - 0.3 && x < b.x1 + 0.3 && z > b.z0 - 0.3 && z < b.z1 + 0.3) return true;
+  for (const c of W.circles) if (c.r >= 0.6 && Math.hypot(x - c.x, z - c.z) < c.r + 0.9) return true;
+  return false;
+}
 function updateCamera(dt) {
-  camYaw = approach(camYaw, camYawT, 2.5, dt);
-  if (keys.KeyQ) camYawT = clamp(camYawT + dt * 1.2, -0.7, 0.7);
-  if (keys.KeyR) camYawT = clamp(camYawT - dt * 1.2, -0.7, 0.7);
+  if (keys.KeyQ) { camYawT += dt * 1.8; lastDrag = G.time; }
+  if (keys.KeyR) { camYawT -= dt * 1.8; lastDrag = G.time; }
   let tp, tl;
   if (room) {
-    const cx = clamp(pl.x, -2.4, 2.4);
-    tp = V3(cx * 0.85, 2.55, 7.6); tl = V3(cx * 0.95, 1.45, -1.2);
-    camera.fov = approach(camera.fov, 46, 20, dt);
+    const cx = clamp(pl.x, -3.2, 3.2);
+    tp = V3(cx * 0.8, 2.7, Math.min(pl.z + 6.0, 7.2)); tl = V3(cx * 0.92, 1.15, pl.z - 1.6);
+    camera.fov = approach(camera.fov, 52, 20, dt);
   } else {
-    let yaw = camYaw, dist = 8.6, h = 3.7, ahead = 0;
-    if (pl.z < -6) { dist = 8; h = 3.0; } // in the square: pull in under the tree
+    // follow behind the fox when it walks forward and the player isn't steering the view
+    if (G.time - lastDrag > 1.5 && pl.speed > 0.8 && !pl.view) {
+      const behind = pl.yaw + Math.PI; let d = behind - camYawT; d = Math.atan2(Math.sin(d), Math.cos(d));
+      const fwd = Math.cos(d); camYawT += d * Math.min(1, dt * 1.1) * fwd * fwd;
+    }
+    let d = camYawT - camYaw; camYaw += d * Math.min(1, dt * 6);
+    let yaw = camYaw, dist = 8.5, h = camH;
     if (pl.view) { yaw = pl.view.yaw; dist = pl.view.dist; h = pl.view.h; }
-    ahead = clamp(pl.vx * 0.35, -1.2, 1.2);
-    const fx0 = pl.x + ahead, fz0 = pl.z;
-    tp = V3(fx0 + Math.sin(yaw) * dist, walkY(pl.x, pl.z) + h, fz0 + Math.cos(yaw) * dist);
-    tp.y = Math.max(tp.y, walkY(tp.x, tp.z) + 1.4);
-    tl = V3(fx0 - Math.sin(yaw) * 2.0, walkY(pl.x, pl.z) + 1.35, fz0 - Math.cos(yaw) * 2.0);
-    camera.fov = approach(camera.fov, 50, 20, dt);
+    const gy = walkY(pl.x, pl.z), fx0 = pl.x, fz0 = pl.z;
+    // pull in when a house stands between the fox and the camera
+    let free = dist;
+    for (let s = 0.8; s <= dist; s += 0.3) if (camBlocked(fx0 + Math.sin(yaw) * s, fz0 + Math.cos(yaw) * s)) { free = Math.max(1.8, s - 0.5); break; }
+    camDist = free < camDist ? approach(camDist, free, 25, dt) : approach(camDist, free, 2.5, dt);
+    const k = camDist / dist;
+    tp = V3(fx0 + Math.sin(yaw) * camDist, gy + 1.6 + (h - 1.6) * (0.4 + 0.6 * k), fz0 + Math.cos(yaw) * camDist);
+    tp.y = Math.max(tp.y, walkY(tp.x, tp.z) + 1.2);
+    tl = V3(fx0 - Math.sin(yaw) * 1.5 * k, gy + 1.1, fz0 - Math.cos(yaw) * 1.5 * k);
+    camera.fov = approach(camera.fov, 52, 20, dt);
   }
-  if (snapCam) { camPos.copy(tp); camLook.copy(tl); snapCam = false; }
-  const k = 1 - Math.exp(-dt * 3.2);
-  camPos.lerp(tp, k); camLook.lerp(tl, 1 - Math.exp(-dt * 5));
-  camera.position.copy(camPos); camera.lookAt(camLook); camera.updateProjectionMatrix();
+  if (snapCam) { camPos.copy(tp); camLook.copy(tl); snapCam = false; camYaw = camYawT; }
+  camPos.lerp(tp, 1 - Math.exp(-dt * 6)); camLook.lerp(tl, 1 - Math.exp(-dt * 8));
+  camera.position.copy(camPos); camera.lookAt(camLook); camera.updateProjectionMatrix(); G.cam = camera;
 }
 
 // ------------------------------------------------------------ lights
@@ -222,7 +243,7 @@ function updateLights(dt, t) {
     const s = p.src;
     if (!s) { p.cur = approach(p.cur, 0, 6, dt); p.L.intensity = p.cur; continue; }
     const fl = s.flick ? 1 - s.flick * 0.35 * (0.5 + 0.5 * noise1(t * 9 + s.pos.x, 2)) : 1;
-    const target = s.power * fl * (room ? 11 : 9);
+    const target = s.power * fl * (room ? 14 : 9);
     p.cur = approach(p.cur, target, 30, dt);
     p.L.intensity = p.cur; p.L.position.copy(s.pos); p.L.color.copy(s.col); p.L.distance = s.dist * 1.6; p.L.decay = 1.5;
   }
@@ -322,12 +343,16 @@ function frame(now) {
       p[i * 3] = x; p[i * 3 + 1] = y; p[i * 3 + 2] = z;
     }
     snowGeo.attributes.position.needsUpdate = true;
+    for (let i = 0; i < BIG_N; i++) { let x = bp[i * 3], y = bp[i * 3 + 1], z = bp[i * 3 + 2]; y -= dt * (0.5 + (i % 5) * 0.08); x += dt * (G.wind * 0.6 + Math.sin(t * 0.8 + i) * 0.4); if (y < walkY(cxp, czp) - 1) y += 10; if (x - cxp > 7) x -= 14; else if (x - cxp < -7) x += 14; if (z - czp > 7) z -= 14; else if (z - czp < -7) z += 14; bp[i * 3] = x; bp[i * 3 + 1] = y; bp[i * 3 + 2] = z; }
+    bigGeo.attributes.position.needsUpdate = true;
+    if (bigSnow.position.y === 0) bigSnow.position.y = 0;
     snow.position.y = Math.max(-2, walkY(cxp, czp) - 2);
     // now and then a clump of snow slides off a roof near you
     if (Math.random() < dt * 0.05) { const x = pl.x + (Math.random() - 0.5) * 14; for (let i = 0; i < 50; i++) G.soft.emit({ x: x + (Math.random() - 0.5) * 0.8, y: 4.4 + Math.random() * 0.4, z: -4.7, vx: (Math.random() - 0.5) * 0.3, vy: -0.5, vz: 0.6, grav: -7, drag: 0.5, life: 1.8, size: 0.07 + Math.random() * 0.06, col: [0.95, 0.96, 1], floor: 0.05 }); if (Math.abs(x - pl.x) < 9) setTimeout(() => Sound.poof(0.25), 500); }
     G.sky.position.x = camera.position.x * 0.9; G.sky.position.z = camera.position.z * 0.9;
   }
   G.soft.update(dt, G.wind); G.glow.update(dt, G.wind);
+  for (const m of [G.soft.mat, G.glow.mat, W.bulbs && W.bulbs.mat, room && room.bulbs && room.bulbs.mat]) if (m) m.uniforms.scale.value = G.pointScale;
   updateLights(dt, t);
   updateCamera(dt);
 
@@ -336,7 +361,7 @@ function frame(now) {
 
   // ---- render
   G.fade = approach(G.fade, G.fadeTarget, 2.2, dt);
-  fx.mat.uniforms.warmth.value = room ? 1.1 : 0.9; fx.mat.uniforms.glow.value = room ? 0.55 : 1.0;
+  fx.mat.uniforms.warmth.value = room ? 1.0 : 0.9; fx.mat.uniforms.glow.value = room ? 0.6 : 1.1; fx.mat.uniforms.exposure.value = room ? 1.3 : 1.05;
   fx.render(scene, camera, t, G.fade);
   drawUI(dt);
 

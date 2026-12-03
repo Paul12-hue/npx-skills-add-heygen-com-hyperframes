@@ -2,7 +2,7 @@
 // open fourth wall, like a cut-away background painting.
 import * as THREE from '../vendor/three.module.min.js';
 import { T } from './tex.js';
-import { MAT, Batch, boxG, tr, wobble, fir, halo, pool, Fire, V3, snowCap, drift } from './build.js';
+import { MAT, Batch, boxG, tr, wobble, fir, halo, pool, Fire, V3, snowCap, drift, Bulbs } from './build.js';
 import { part, dog, cat, badger } from './chars.js';
 
 export const ROOM = { x0: -5.9, x1: 5.9, z0: -2.75, z1: 3.0 };
@@ -304,7 +304,7 @@ const BUILD = {
     const planks = MAT.lam(T.planks('#8a6a50', 31));
     shell(R, B, { wall: planks, floor: MAT.lam(T.planks('#6a4a34', 32, false)), holes: [{ x: -0.9, w: 0.9, y0: 0.8, y1: 1.7 }], backH: 2.1, sideH: 6.5, noCeil: true, trim: '#3a2a20' });
     nightWindow(R, B, -0.9, 0.8, 0.9, 0.9, {});
-    { const L = 8.6, a = Math.atan2(4.0, 7.6); const g = boxG(14, 0.2, L, 1); tr(g, 0, 2.1 + 2.0, -3.6 + 3.8, a); B.add(MAT.lam(T.planks('#7a5a42', 33)), g, { map: 2 });
+    { const L = 8.6, a = -Math.atan2(4.0, 7.6); const g = boxG(14, 0.2, L, 1); tr(g, 0, 2.1 + 2.0, -3.6 + 3.8, a); B.add(MAT.lam(T.planks('#7a5a42', 33)), g, { map: 2 });
       for (let x = -6; x <= 6; x += 1.5) { const rf = boxG(0.22, 0.26, L, 2); tr(rf, x, 2.1 + 1.88, -3.6 + 3.8, a); wobble(rf, 0.03, 1.4, x); B.add(MAT.lam(T.wood('#4a3428', 2)), rf, { map: 1 }); }
       const tie = boxG(13.4, 0.24, 0.26, 2); tr(tie, 0, 4.3, 0.6); wobble(tie, 0.04, 1.2, 4); B.add(MAT.lam(T.wood('#4a3428', 2)), tie, { map: 1 });
       // cobweb in the corner, catching the lamplight
@@ -434,10 +434,109 @@ const BUILD = {
   },
 };
 
+
+// ------------------------------------------------- the cosy layer, every room
+const WARM = '#ffd98a', MULTI = ['#ff5a4a', '#ffd34a', '#5ab0ff', '#7aff9a', '#ff9ad8'];
+function plant(R, x, z, s = 1, pot = '#a85a3a') {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(s); R.group.add(g);
+  part(g, new THREE.CylinderGeometry(0.2, 0.15, 0.32, 10), pot, 0, 0.16, 0, 1, 1, 1, 0.01);
+  const r = rng(x * 10 + z); for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28, l = part(g, new THREE.SphereGeometry(0.16, 8, 6), i % 2 ? '#3a6a3a' : '#4a7a40', Math.cos(a) * 0.15, 0.5 + r() * 0.35, Math.sin(a) * 0.15, 0.7, 1.3, 0.7, 0.008); l.rotation.z = Math.cos(a) * 0.5; l.rotation.x = Math.sin(a) * 0.5; }
+  R.circ(x, z, 0.3 * s);
+}
+function wallShelf(R, B, x, y, z, w, seed, side = 0) {
+  const r = rng(seed), wood = MAT.lam(T.wood('#5a3a2a', 50));
+  const g = boxG(w, 0.06, 0.32); tr(g, x, y, z, 0, side, 0); B.add(wood, g, { map: 1 });
+  for (let i = 0; i < Math.floor(w / 0.22); i++) {
+    const t = -w / 2 + 0.15 + i * 0.22, px = x + Math.cos(side) * t, pz = z - Math.sin(side) * t, k = r();
+    if (k < 0.35) part(R.group, new THREE.CylinderGeometry(0.06, 0.06, 0.16 + r() * 0.08, 8), pick(r, ['#c8a050', '#a85a3a', '#e8dcc0', '#4a7a9a']), px, y + 0.12, pz, 1, 1, 1, 0.006);
+    else if (k < 0.55) part(R.group, new THREE.SphereGeometry(0.07, 8, 6), pick(r, ['#c83a3a', '#3a6aa8', '#e8c050']), px, y + 0.1, pz, 1, 1, 1, 0.006);
+    else if (k < 0.75) { const b = boxG(0.06, 0.22, 0.18); tr(b, px, y + 0.14, pz, 0, side, 0); B.add(MAT.col(pick(r, ['#8a2f2a', '#2f4a6a', '#5a6a3a'])), b); }
+  }
+}
+function cozy(R, B, o) {
+  const bl = R.bulbs = new Bulbs();
+  // fairy lights scalloped along the beams / ties
+  for (const [y, z] of o.beams || []) for (let x = -6.3; x < 6.2; x += 2.1) bl.string(V3(x, y, z), V3(x + 2.1, y, z), 0.3, o.multi ? MULTI : WARM, 0.22, B);
+  // pine garland with lights across the back wall
+  if (o.garland) { const [y0, x0, x1] = o.garland; const pts = []; for (let x = x0; x <= x1 + 0.01; x += 0.25) pts.push(V3(x, y0 - Math.abs(Math.sin((x - x0) / (x1 - x0) * Math.PI * 3)) * 0.35, -3.42));
+    B.add(MAT.lam(T.needles('#2f6a3e', 5)), new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, 0.08, 6), { map: 0.3 });
+    pts.forEach((p, i) => { if (i % 2) bl.add(V3(p.x, p.y - 0.05, -3.3), i % 4 === 1 ? '#ff5a4a' : WARM, 0.2); }); }
+  for (const [x, y, z, p] of o.lights || []) R.light(V3(x, y, z), '#ffcf90', p || 0.7, 7, 0.05);
+  for (const [x, z, s] of o.plants || []) plant(R, x, z, s);
+  for (const [x, y, z, w, sd] of o.shelves || []) wallShelf(R, B, x, y, z, w, x * 7 + y, sd);
+  // paper stars glowing in the window
+  for (const [x, y] of o.stars || []) { const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), MAT.glow('#ffe0a0')); st.scale.z = 0.3; st.position.set(x, y, -3.3); R.group.add(st); halo(R.group, V3(x, y, -3.2), '#ffd890', 0.9); R.upd.push((t) => { st.rotation.y = Math.sin(t * 0.6 + x) * 0.5; }); }
+  bl.build(R.group);
+  R.upd.push((t) => { bl.mat.uniforms.time.value = t; });
+}
+function trainLoop(R, B, cx, cz, rad) {
+  const g = new THREE.TorusGeometry(rad, 0.03, 4, 48); tr(g, cx, 0.03, cz, Math.PI / 2); B.add(MAT.col('#5a4a4a'), g);
+  const g2 = new THREE.TorusGeometry(rad + 0.12, 0.03, 4, 48); tr(g2, cx, 0.03, cz, Math.PI / 2); B.add(MAT.col('#5a4a4a'), g2);
+  const cars = [];
+  for (let i = 0; i < 4; i++) { const c = new THREE.Group(); R.group.add(c); const col = ['#c83a3a', '#3a6aa8', '#e8c050', '#4a8a5a'][i]; part(c, new THREE.BoxGeometry(0.3, 0.18, 0.16), col, 0, 0.14, 0, 1, 1, 1, 0.008); if (!i) { part(c, new THREE.CylinderGeometry(0.04, 0.05, 0.14, 8), '#2a2230', 0.08, 0.3, 0, 1, 1, 1, 0.006); part(c, new THREE.BoxGeometry(0.12, 0.12, 0.17), '#2a2230', -0.08, 0.28, 0, 1, 1, 1, 0.006); } for (const s of [-1, 1]) part(c, new THREE.CylinderGeometry(0.05, 0.05, 0.18, 10), '#2a2230', s * 0.09, 0.05, 0, 1, 1, 1, 0).rotation.x = Math.PI / 2; cars.push(c); }
+  R.upd.push((t, dt) => { cars.forEach((c, i) => { const a = t * 0.5 - i * 0.28; c.position.set(cx + Math.cos(a) * (rad + 0.06), 0, cz + Math.sin(a) * (rad + 0.06)); c.rotation.y = -a; }); if (Math.random() < dt * 1.5) R.G.soft.emit({ x: cars[0].position.x, y: 0.4, z: cars[0].position.z, vy: 0.4, life: 1.5, size: 0.08, grow: 0.15, a: 0.4, col: [1, 1, 1] }); });
+}
+const EXTRA = {
+  cottage(R, B) {
+    cozy(R, B, { beams: [[4.25, -2.6], [4.25, -0.5], [4.25, 1.6]], garland: [3.6, -2.2, 5.8], multi: false,
+      lights: [[-3, 3.6, -1], [2.5, 3.6, -1], [0, 3.6, 1.6], [-4.5, 2, 1.5], [4, 2, 1]], plants: [[-6.0, 2.4, 1.1], [6.0, 1.2, 0.9]],
+      shelves: [[-6.45, 2.2, 0.8, 1.8, Math.PI / 2], [6.45, 2.0, 1.2, 1.6, -Math.PI / 2], [2.2, 2.9, -3.3, 1.4, 0]], stars: [[-0.7, 2.3], [0.1, 2.15]] });
+    trainLoop(R, B, 3.5, -2.3, 1.45);
+    // rocking chair and tea table in the front corner
+    const wood = MAT.lam(T.wood('#6a4632', 52)); table(B, 3.6, 1.2, 0.9, 0.9, 0.7, wood);
+    const cl = new THREE.CircleGeometry(0.55, 16); tr(cl, 3.6, 0.745, 1.2, -Math.PI / 2); B.add(MAT.lam(T.carpet('#e8dcc0', '#c84a4a', 4)), cl);
+    part(R.group, new THREE.SphereGeometry(0.11, 10, 8), '#e8e0d0', 3.5, 0.84, 1.15, 1, 0.8, 1, 0.008); part(R.group, new THREE.CylinderGeometry(0.05, 0.04, 0.07, 8), '#e8e0d0', 3.85, 0.79, 1.3, 1, 1, 1, 0.006);
+    const cand = new Fire(R.group, V3(3.3, 0.96, 1.35), 0.07, 0.12, 1); part(R.group, new THREE.CylinderGeometry(0.03, 0.03, 0.2, 8), '#efe6d0', 3.3, 0.85, 1.35, 1, 1, 1, 0.006); R.upd.push((t, dt, pl, cam) => cand.update(t, dt, cam)); R.light(V3(3.3, 1.3, 1.5), '#ffc070', 0.5, 4, 0.3);
+    R.circ(3.6, 1.2, 0.6);
+    armchair(R, B, 5.0, 1.6, -1.2, '#8a5a3a', false);
+    const rg = new THREE.PlaneGeometry(3, 2); tr(rg, 3.8, 0.012, 1.4, -Math.PI / 2); B.add(MAT.lam(T.carpet('#3a5a6a', '#e8c070', 6)), rg);
+  },
+  bakery(R, B) {
+    cozy(R, B, { beams: [[4.25, -2.6], [4.25, -0.5], [4.25, 1.6]], garland: [3.4, -0.8, 2.6], multi: false,
+      lights: [[-3, 3.6, -1], [2.5, 3.6, -0.5], [0, 3.6, 1.6], [3.6, 2, 1.5]], plants: [[-2.6, 2.6, 0.9], [6.0, 2.4, 1]], shelves: [[-6.45, 2.0, 1.0, 2.2, Math.PI / 2], [6.45, 1.8, -1.5, 1.6, -Math.PI / 2]], stars: [[3.2, 2.2], [4.0, 2.4]] });
+    // a little café corner: two tables, chairs, cups and cake
+    const wood = MAT.lam(T.wood('#7a5a3e', 53));
+    for (const [tx, tz] of [[-3.2, 1.4], [1.6, 1.8]]) {
+      const top = new THREE.CylinderGeometry(0.5, 0.5, 0.06, 16); tr(top, tx, 0.75, tz); B.add(wood, top); const leg = new THREE.CylinderGeometry(0.05, 0.08, 0.75, 8); tr(leg, tx, 0.37, tz); B.add(MAT.col('#2a2230'), leg);
+      const cl = new THREE.CircleGeometry(0.42, 16); tr(cl, tx, 0.785, tz, -Math.PI / 2); B.add(MAT.lam(T.stripes('#e8dcc0', '#c84a4a')), cl);
+      for (const s of [-1, 1]) { const ch = boxG(0.42, 0.05, 0.42); tr(ch, tx + s * 0.8, 0.45, tz); B.add(wood, ch); for (const lx of [-0.17, 0.17]) for (const lz of [-0.17, 0.17]) { const l = boxG(0.04, 0.45, 0.04); tr(l, tx + s * 0.8 + lx, 0.22, tz + lz); B.add(wood, l); } const bk = boxG(0.05, 0.5, 0.42); tr(bk, tx + s * 1.0, 0.72, tz); B.add(wood, bk); }
+      part(R.group, new THREE.CylinderGeometry(0.05, 0.04, 0.08, 10), '#efe6d8', tx + 0.15, 0.82, tz, 1, 1, 1, 0.006);
+      part(R.group, new THREE.CylinderGeometry(0.18, 0.18, 0.12, 14), '#e8c8a0', tx - 0.1, 0.84, tz - 0.05, 1, 1, 1, 0.008); part(R.group, new THREE.CylinderGeometry(0.19, 0.18, 0.03, 14), '#f6f0f0', tx - 0.1, 0.91, tz - 0.05, 1, 1, 1, 0); part(R.group, new THREE.SphereGeometry(0.03, 6, 5), '#c83a3a', tx - 0.1, 0.94, tz - 0.05, 1, 1, 1, 0);
+      steam(R, tx + 0.15, 0.88, tz, 0.3);
+      R.circ(tx, tz, 1.1);
+    }
+    // bread baskets on the floor by the counter
+    for (let i = 0; i < 3; i++) { const bx = 0.6 + i * 0.7, bk = new THREE.CylinderGeometry(0.28, 0.22, 0.3, 12, 1, true); tr(bk, bx, 0.15, 0.0); B.add(MAT.lam(T.planks('#a8865a', 3)), bk, { map: 0.4 }); for (let k = 0; k < 3; k++) { const ln = new THREE.CapsuleGeometry(0.05, 0.4, 3, 6); tr(ln, bx - 0.08 + k * 0.08, 0.4, 0, 0.3 * (k - 1), 0, 0.2); B.add(MAT.col('#c8883a'), ln); } }
+    R.box(0.3, 2.3, -0.3, 0.3);
+  },
+  attic(R, B) {
+    cozy(R, B, { beams: [[4.0, 0.6]], garland: [2.0, -3.2, 3.0], multi: true,
+      lights: [[-3, 2.5, -1.5], [0, 3.5, 0.5], [3, 2.5, 0.5], [-4, 1.6, 1.0]], plants: [[-2.2, -3.0, 0.9], [5.6, 0.0, 1.1]], shelves: [[-6.45, 1.8, 0.5, 2.0, Math.PI / 2]], stars: [[-0.9, 1.45]] });
+    // hanging bundles of dried herbs and a paper lantern
+    for (let i = 0; i < 5; i++) { const x = -2.5 + i * 0.5; part(R.group, new THREE.ConeGeometry(0.1, 0.35, 6), ['#8a8a4a', '#6a7a4a', '#a88a5a'][i % 3], x, 3.75, 0.6, 1, -1, 1, 0.008); }
+    const ln = part(R.group, new THREE.SphereGeometry(0.3, 12, 10), '#ffd890', 2.0, 3.6, 0.6, 1, 1.2, 1, 0.01); ln.material = MAT.glow('#ffc870'); halo(R.group, V3(2.0, 3.6, 0.8), '#ffc870', 1.6); R.light(V3(2.0, 3.3, 1.0), '#ffc070', 1.0, 6);
+    // globe and telescope by the little window
+    const gl = new THREE.Group(); gl.position.set(-2.3, 0, 0.6); R.group.add(gl); part(gl, new THREE.CylinderGeometry(0.15, 0.2, 0.7, 8), '#5a3a2a', 0, 0.35, 0, 1, 1, 1, 0.008); const ball = part(gl, new THREE.SphereGeometry(0.28, 14, 10), '#4a7aa0', 0, 0.98, 0, 1, 1, 1, 0.01); part(ball, new THREE.SphereGeometry(0.12, 8, 6), '#8aa060', 0.2, 0.08, 0.13, 1, 0.8, 0.5, 0); R.upd.push((t) => { ball.rotation.y = t * 0.2; }); R.circ(-2.3, 0.6, 0.35);
+    const ts = part(R.group, new THREE.CylinderGeometry(0.06, 0.09, 1.0, 10), '#c8a050', -0.4, 1.2, -2.2, 1, 1, 1, 0.01); ts.rotation.z = 0.9; ts.rotation.y = 0.6;
+    for (const a of [0, 2.1, 4.2]) { const l = new THREE.CylinderGeometry(0.02, 0.02, 1.1, 5); tr(l, -0.3 + Math.cos(a) * 0.2, 0.55, -2.2 + Math.sin(a) * 0.2, Math.sin(a) * 0.2, 0, -Math.cos(a) * 0.2); B.add(MAT.col('#4a3428'), l); } R.circ(-0.3, -2.2, 0.35);
+    const rg = new THREE.PlaneGeometry(4, 2.6); tr(rg, 1.4, 0.012, -0.5, -Math.PI / 2); B.add(MAT.lam(T.carpet('#6a3a5a', '#e8c070', 7)), rg);
+  },
+  workshop(R, B) {
+    cozy(R, B, { beams: [[4.25, -2.6], [4.25, -0.5], [4.25, 1.6]], garland: [3.3, -3.0, 3.6], multi: true,
+      lights: [[-3, 3.6, -1], [2.5, 3.6, -0.5], [0, 3.6, 1.6], [-4, 2, 1.5]], plants: [[6.0, 2.4, 1.0]], shelves: [[-6.45, 2.2, 0.5, 2.4, Math.PI / 2], [6.45, 2.2, 0.5, 2.0, -Math.PI / 2], [-4.5, 3.3, -3.3, 1.6, 0]], stars: [[0.8, 2.35], [1.6, 2.2]] });
+    trainLoop(R, B, 1.8, 1.4, 1.2);
+    // crates of toys waiting to be wrapped, ribbon and paper on the floor
+    for (const [x, z, c] of [[-4.6, 1.6, '#c83a3a'], [-5.2, 0.8, '#3a6aa8'], [4.8, 1.8, '#e8c050']]) { const cr = boxG(0.7, 0.5, 0.6, 2); tr(cr, x, 0.25, z, 0, x, 0); B.add(MAT.lam(T.planks('#8a6a4a', 54, false)), cr, { map: 1 }); for (let k = 0; k < 3; k++) part(R.group, new THREE.SphereGeometry(0.1, 8, 6), c, x - 0.15 + k * 0.15, 0.55, z, 1, 1, 1, 0.006); R.circ(x, z, 0.45); }
+    const pp = new THREE.PlaneGeometry(1.2, 0.8); tr(pp, -3.4, 0.015, 2.2, -Math.PI / 2, 0, 0.4); B.add(MAT.lam(T.stripes('#c83a3a', '#e8dcc0')), pp);
+    const rib = new THREE.TorusGeometry(0.25, 0.02, 4, 16, 4); tr(rib, -3.0, 0.03, 2.0, Math.PI / 2); B.add(MAT.col('#e8c050'), rib);
+  },
+};
+
 export function buildRoom(kind, scene, G) {
   const R = makeR(scene); R.G = G; R.kind = kind;
   const B = new Batch();
   BUILD[kind](R, B);
+  EXTRA[kind](R, B);
   B.build(R.group);
   return R;
 }

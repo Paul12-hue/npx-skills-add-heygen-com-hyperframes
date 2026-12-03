@@ -2,19 +2,19 @@
 // little interactions. Layout follows the original lane (west -> east).
 import * as THREE from '../vendor/three.module.min.js';
 import { T } from './tex.js';
+import { buildTown } from './town.js';
 import { MAT, Batch, boxG, tr, wobble, boxMap, snowCap, icicles, drift, fir, bareTree, lampPost, fence, barrel, crate, bench, halo, pool, Fire, V3, toon } from './build.js';
 import { part, bird, owl } from './chars.js';
 
-const K = 1 / 36;
-const X = (v) => (v - 2200) * K;
-export const STREET = { x0: -59, x1: 58, z0: -4.3, z1: 5.2 };
-const STREAM_X = -48.5;
+export const K = 1 / 36;
+export const X = (v) => (v - 2200) * K;
+export const STREET = { x0: -59, x1: 58, z0: -35.4, z1: 8.4 };
+export const STREAM_X = -48.5;
 
 export function groundY(x, z) {
   let h = 0;
-  if (z < -11) h += (-11 - z) * 0.11 + 0.6 * noise1(x * 0.08, 3) * Math.min(1, (-11 - z) / 6);
-  if (z > 6.3) h -= (z - 6.3) * 0.3;
-  h += 0.32 * Math.exp(-((z - 6.2) ** 2) / 0.4);
+  if (z < -44) h += (-44 - z) * 0.16 + 0.6 * noise1(x * 0.08, 3) * Math.min(1, (-44 - z) / 6);
+  if (z > 16) h -= (z - 16) * 0.3;
   const sx = Math.abs(x - STREAM_X);
   if (sx < 3.4) h -= 1.6 * smooth(clamp((3.4 - sx) / 1.6, 0, 1));
   if (x > 59) h -= (x - 59) * 0.35;
@@ -23,15 +23,11 @@ export function groundY(x, z) {
 }
 export function walkY(x, z) {
   if (Math.abs(x - STREAM_X) < 4.6 && z > -5 && z < 6) return 0.12;
-  return Math.max(groundY(x, z), groundY(x, z));
+  return groundY(x, z);
 }
-export function zMin(x) {
-  if (x > 2.1 && x < 10.8) return -12.4;
-  if (x > -8.4 && x <= 2.1) return -7.3;
-  return STREET.z0;
-}
+export function zMin() { return STREET.z0; }
 
-const HOUSES = [
+export const HOUSES = [
   { id: 'cottage', x: 640, w: 250, wallH: 150, mat: 'stone', wall: '#9a95b0', roof: 'eave', roofH: 95, seed: 11,
     door: { x: 0.36, w: 46, h: 82, style: 'arch', col: '#8a3f3c', wreath: true, mat: 'clear', lantern: -1 },
     windows: [{ x: 0.1, y: 52, w: 46, h: 46, lit: 1, style: 'cross', curtains: '#a33a4e', box: true }, { x: 0.64, y: 52, w: 50, h: 46, lit: 1, style: 'cross', curtains: '#a33a4e', box: true, kind: 'tree' }],
@@ -424,24 +420,13 @@ export function buildVillage(scene, G) {
     }
   }
 
-  // ----------------------------------------------- back rows and far hills
+  // ----------------------------------------------- far hills and forest
   {
     const r = rng(404);
-    for (let x = -66; x < 64;) {
-      const w = 4 + r() * 4, z = -17 - r() * 8, h = 3 + r() * 3.5, gy = groundY(x + w / 2, z) - 0.3;
-      if (r() < 0.25) { for (let k = 0; k < 3; k++) fir(B, x + k * 1.6 + r(), z - r() * 2, 4 + r() * 4, (r() * 1e5) | 0, { col: '#2e4a52' }); x += w; continue; }
-      const col = pick(r, ['#a89cb8', '#b48c8c', '#9aaab4', '#c4b49c', '#8a8aa8']);
-      let g = boxG(w, h, 5); tr(g, x + w / 2, gy + h / 2, z); wobble(g, 0.08, 0.5, x); B.add(MAT.lam(T.plaster(col, 40 + ((x * 3) | 0) % 5)), g, { map: 3 });
-      const rh = 1.5 + r() * 1.5, run = 2.9, a = Math.atan2(rh, run);
-      for (const s of [-1, 1]) { g = boxG(w + 0.8, 0.3, Math.hypot(run, rh), 1); tr(g, x + w / 2, gy + h + rh / 2, z + s * run / 2, s * a); wobble(g, 0.08, 1, x + s); B.add(MAT.lam(T.roofSnow(3, 0.3)), g, { map: 4 }); }
-      for (let i = 0; i < 3; i++) if (r() < 0.6) { const wl = new THREE.PlaneGeometry(0.6, 0.75); tr(wl, x + 0.8 + r() * (w - 1.6), gy + 1 + r() * (h - 2), z + 2.52); B.add(r() < 0.7 ? MAT.glow('#ffc060') : MAT.col('#2c3058'), wl); }
-      if (r() < 0.6) { const cxx = x + w * (0.25 + r() * 0.5); g = boxG(0.45, rh + 1, 0.45); tr(g, cxx, gy + h + rh * 0.5 + 0.4, z); B.add(MAT.col('#6a4a5a'), g); W.chimneys.push({ pos: V3(cxx, gy + h + rh + 1, z), amt: 0.4, far: true }); }
-      x += w + 0.4 + r();
-    }
-    for (let i = 0; i < 140; i++) { const x = -90 + r() * 180, z = -34 - r() * 30; fir(B, x, z, 5 + r() * 6, i + 900, { col: '#26404c', tiers: 4 }); }
-    // fir edge of the forest beyond the east end, and on the slope south
-    for (let i = 0; i < 18; i++) fir(B, 52 + r() * 14, -6 - r() * 8, 4 + r() * 4, 1300 + i);
-    for (let i = 0; i < 14; i++) fir(B, -70 + r() * 140, 17 + r() * 10, 4 + r() * 5, 1500 + i);
+    for (let i = 0; i < 150; i++) { const x = -100 + r() * 200, z = -50 - r() * 30; fir(B, x, z, 5 + r() * 6, i + 900, { col: '#26404c', tiers: 4 }); }
+    for (let i = 0; i < 18; i++) fir(B, 52 + r() * 14, -6 - r() * 30, 4 + r() * 4, 1300 + i);
+    for (let i = 0; i < 30; i++) fir(B, -90 + r() * 180, 20 + r() * 14, 4 + r() * 5, 1500 + i);
+    for (let i = 0; i < 14; i++) fir(B, -62 + r() * 10, -14 - r() * 30, 4 + r() * 4, 1700 + i);
   }
 
   // ------------------------------------------------------------------ props
@@ -496,16 +481,8 @@ export function buildVillage(scene, G) {
     W.prints = prints;
   }
   // lamp posts: back row along the houses, front row by the low wall
-  const lampSpots = [[X(600), -4.5], [X(1840), -4.5], [X(3176), -4.5], [X(4040), -4.5], [X(1180), -4.5], [X(2840), -4.5], [-38, -4.5]];
+  const lampSpots = [[X(600), -4.5], [X(1840), -4.5], [X(3176), -4.5], [X(4040), -4.5], [X(1180), -4.5], [X(2840), -4.5], [-38, -4.5], [-32, 8.2], [-12, 8.2], [14, 8.2], [33, 8.2]];
   for (const [x, z] of lampSpots) { const p = lampPost(B, x, z); halo(root, p, '#ffd890', 2.2); pool(root, x, z + (z > 0 ? -0.4 : 0.6), '#ffc070', 4.5); addLight(p, '#ffcf80', 1.3, 9, 0.12); circ(x, z, 0.25); }
-  // low snowy wall along the south edge of the lane, with gaps
-  for (let x = -43; x < 56; x += 7) {
-    if (Math.abs(x - 5) < 4) continue;
-    const g = boxG(5.2, 0.45, 0.5, 2); tr(g, x + 2.6, 0.18, 6.4); wobble(g, 0.05, 1.5, x); B.add(MAT.lam(T.stone('#8a88a4', 6)), g, { map: 2 });
-    snowCap(B, x + 2.6, 0.4, 6.4, 5.3, 0.6, 0.2, x);
-  }
-  
-
   // ---------------------------------------------- living props + interactions
   const dyn = new THREE.Group(); root.add(dyn);
   // Christmas tree in the square
@@ -658,6 +635,8 @@ export function buildVillage(scene, G) {
     });
   }
 
+  W.boxes.push({ x0: STREAM_X - 3.3, x1: STREAM_X + 3.3, z0: -80, z1: -5.0 }, { x0: STREAM_X - 3.3, x1: STREAM_X + 3.3, z0: 6.0, z1: 80 });
+  buildTown(B, root, W, G, addLight, act, circ);
   B.build(root);
   W.root = root;
   return W;

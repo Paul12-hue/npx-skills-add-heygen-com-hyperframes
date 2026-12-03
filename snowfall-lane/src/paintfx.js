@@ -22,7 +22,7 @@ const frag = /* glsl */`
 precision highp float;
 uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tPaper; uniform sampler2D tNoise; uniform sampler2D tBlur;
 uniform vec2 res; uniform vec2 boil; uniform float near; uniform float far; uniform float ink; uniform float time;
-uniform float warmth; uniform float fade; uniform float radius; uniform float glow;
+uniform float warmth; uniform float exposure; uniform float fade; uniform float radius; uniform float glow;
 varying vec2 vUv;
 
 float lin(vec2 uv){ float z = texture2D(tDepth, uv).x; return (near * far) / (far - z * (far - near)); }
@@ -95,10 +95,10 @@ void main(){
   col = mix(col, inkCol * (0.5 + col * 0.35), line * 0.95);
 
   // coarse bristle marks across every surface
-  float st1 = texture2D(tNoise, vec2(dot(sp, sdir) / 260.0, dot(sp, vec2(-sdir.y, sdir.x)) / 16.0) + boil * 0.03).r;
+  float st1 = texture2D(tNoise, vec2(dot(sp, sdir) / 260.0, dot(sp, vec2(-sdir.y, sdir.x)) / 34.0) + boil * 0.03).r;
   float st2 = texture2D(tNoise, vec2(sp.x / 60.0 + sp.y / 300.0, sp.y / 22.0)).g;
   float strokes = mix(st1, st2, 0.35) - 0.5;
-  col *= 1.0 + strokes * 0.42 * (1.0 - sky * 0.4);
+  col *= 1.0 + strokes * 0.26 * (1.0 - sky * 0.4);
 
   // warm glow blooming into the night
   vec3 bloom = max(blur - 0.4, 0.0);
@@ -123,14 +123,8 @@ void main(){
   float pl = lin(uv + off - vec2(px.x * pw, 0.0)), pr = lin(uv + off + vec2(px.x * pw, 0.0));
   float pu = lin(uv + off - vec2(0.0, px.y * pw)), pd = lin(uv + off + vec2(0.0, px.y * pw));
   float pe = (abs(pl + pr - 2.0 * p0) + abs(pu + pd - 2.0 * p0)) / max(p0, 0.5);
-  float pencil = smoothstep(0.02, 0.08, pe) * (1.0 - sky) * mix(0.4, 1.0, distFade) * 0.35;
+  float pencil = smoothstep(0.03, 0.1, pe) * (1.0 - sky) * mix(0.3, 1.0, distFade) * 0.18;
   col = mix(col, vec3(0.35, 0.32, 0.36), pencil * (0.5 + 0.5 * paper));
-  // pencil hatching in the shadows
-  float lumH = luma(col);
-  float hatch = sin(dot(sp, vec2(0.7, 0.7)) * 0.9 + texture2D(tNoise, sp / 200.0).r * 4.0);
-  hatch = smoothstep(0.55, 0.95, hatch) * smoothstep(0.32, 0.08, lumH) * (1.0 - sky);
-  col *= 1.0 - hatch * 0.22 * (0.4 + paper);
-
   // vintage print: faded blacks, warm cast, gentle saturation
   float lum = luma(col);
   col = mix(vec3(lum), col, 1.08);
@@ -141,13 +135,9 @@ void main(){
   float grain = texture2D(tNoise, vUv * res / 3.0 / 256.0 + fr).r - 0.5;
   col += grain * 0.07;
   col *= 0.97 + 0.03 * fract(sin(frame * 12.9898) * 43758.5453);
-  float dust = texture2D(tNoise, vUv * res / 512.0 * 0.6 + fr * 3.0).b;
-  col = mix(col, vec3(0.12, 0.08, 0.08), smoothstep(0.93, 0.97, dust) * 0.6);
-  float sx = fract(sin(frame * 3.17) * 917.3);
-  float scr = step(0.82, fract(sin(frame * 7.31) * 437.1)) * (1.0 - smoothstep(0.0, 0.0012, abs(vUv.x - sx - sin(vUv.y * 9.0) * 0.003)));
-  col = mix(col, vec3(0.95, 0.9, 0.8), scr * 0.35);
+  col *= exposure;
   vec2 q = vUv - 0.5;
-  col *= 1.0 - dot(q * vec2(1.05, 1.35), q * vec2(1.05, 1.35)) * 0.9;
+  col *= 1.0 - dot(q * vec2(1.05, 1.35), q * vec2(1.05, 1.35)) * 0.7;
   col = mix(col, vec3(0.03, 0.02, 0.03), fade);
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
@@ -163,7 +153,7 @@ export class PaintFX {
       uniforms: {
         tColor: { value: null }, tDepth: { value: null }, tPaper: { value: T.paper() }, tNoise: { value: T.noise() }, tBlur: { value: null },
         res: { value: new THREE.Vector2(1, 1) }, boil: { value: new THREE.Vector2() }, near: { value: 0.1 }, far: { value: 300 },
-        ink: { value: 1 }, time: { value: 0 }, warmth: { value: 1 }, fade: { value: 0 }, radius: { value: 1 }, glow: { value: 1 },
+        ink: { value: 1 }, time: { value: 0 }, warmth: { value: 1 }, exposure: { value: 1 }, fade: { value: 0 }, radius: { value: 1 }, glow: { value: 1 },
       },
     });
     this.blurMat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: blurFrag, depthTest: false, depthWrite: false, uniforms: { src: { value: null }, dir: { value: new THREE.Vector2() }, pre: { value: 0 } } });
