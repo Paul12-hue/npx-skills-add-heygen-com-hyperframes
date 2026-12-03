@@ -242,7 +242,27 @@ function updateCamera(dt) {
     tl.x += (f.x - tl.x) * k; tl.y += (f.y - tl.y) * k; tl.z += (f.z - tl.z) * k;
     tp.x += (f.x - tp.x) * k * 0.35; tp.z += (f.z - tp.z) * k * 0.35; if (!room) tp.y = Math.max(tp.y, walkY(tp.x, tp.z) + 1.2);
   }
+  // the fireside film: slow drifting shots while the fox sits in the cosy nook
+  if (G.cozy && !room) {
+    const C = G.cozy, seat = pl.seat;
+    if (!seat || seat.mode === 'out') { G.cozy = null; G.fadeTarget = 0; snapCam = true; document.body.classList.remove('cozy'); }
+    else if (seat.mode === 'sat') {
+      document.body.classList.add('cozy');
+      const shots = G.cozyShots, S = shots[C.shot % shots.length];
+      C.st += dt; const k = smooth(clamp(C.st / S.dur, 0, 1));
+      const a = (v0, v1) => V3(lerp(v0[0], v1[0], k), lerp(v0[1], v1[1], k), lerp(v0[2], v1[2], k));
+      tp = a(S.p0, S.p1); tl = a(S.l0, S.l1);
+      if (S.train && W.train && Math.abs(W.train.z) < 60) { tl.set(W.train.x, W.train.y, W.train.z); }
+      tp.y += Math.sin(G.time * 0.4) * 0.05; // a breath of handheld drift
+      camera.fov = approach(camera.fov, 46, 2, dt);
+      G.fadeTarget = C.st > S.dur - 0.9 || C.st < 0.25 ? 1 : 0;
+      if (C.st === dt || C.jump) { snapCam = true; C.jump = false; }
+      if (C.st >= S.dur) { C.st = 0; C.shot++; C.jump = true; }
+      G.cozySong = S.song;
+    }
+  }
   if (snapCam) { camPos.copy(tp); camLook.copy(tl); snapCam = false; camYaw = camYawT; }
+  if (G.cozy && G.cozy.jump === false && pl.seat && pl.seat.mode === 'sat') { camPos.lerp(tp, 1 - Math.exp(-dt * 2)); camLook.lerp(tl, 1 - Math.exp(-dt * 2)); camera.position.copy(camPos); camera.lookAt(camLook); camera.updateProjectionMatrix(); G.cam = camera; return; }
   camPos.lerp(tp, 1 - Math.exp(-dt * 6)); camLook.lerp(tl, 1 - Math.exp(-dt * 8));
   camera.position.copy(camPos); camera.lookAt(camLook); camera.updateProjectionMatrix(); G.cam = camera;
 }
@@ -254,7 +274,7 @@ function updateLights(dt, t) {
   poolT -= dt;
   if (poolT <= 0) {
     poolT = 0.3;
-    const ref = room ? V3(pl.x, 1, pl.z) : V3((pl.x + camera.position.x) / 2, 1, (pl.z * 2 + camera.position.z) / 3 - 2);
+    const ref = room ? V3(pl.x, 1, pl.z) : G.cozy ? camLook.clone().lerp(camera.position, 0.4) : V3((pl.x + camera.position.x) / 2, 1, (pl.z * 2 + camera.position.z) / 3 - 2);
     const cand = list.filter((s) => s.power > 0.01).map((s) => ({ s, d: s.pos.distanceToSquared(ref) - s.power * 4 })).sort((a, b) => a.d - b.d).slice(0, POOL.length).map((o) => o.s);
     // keep lights on the same source where possible to avoid pops
     const free = POOL.filter((p) => !cand.includes(p.src)); for (const p of free) p.src = null;
@@ -274,6 +294,7 @@ function updateLights(dt, t) {
 const proj = V3();
 function drawUI(dt) {
   const w = innerWidth, h = innerHeight; uctx.clearRect(0, 0, w, h);
+  if (G.cozy && pl.seat && pl.seat.mode === 'sat') { near = null; return; } // the film plays without any prompts
   near = G.started && !G.busy ? findNear() : null;
   if (pl.pose === 'sit' && near && near.icon === 'sit') near = null;
   const list = room ? room.acts : W.acts;
@@ -411,7 +432,7 @@ function frame(now) {
   if (!room) {
     // chimney smoke for chimneys near the view
     for (const c of W.chimneys) {
-      if (Math.abs(c.pos.x - pl.x) > 40) continue;
+      if (Math.abs(c.pos.x - camera.position.x) > 50) continue;
       if (Math.random() < dt * c.amt * (c.far ? 1.2 : 3)) G.soft.emit({ x: c.pos.x, y: c.pos.y, z: c.pos.z, vy: 0.7 + Math.random() * 0.3, vx: 0.2, life: c.far ? 5 : 7, size: c.far ? 0.9 : 0.6, grow: 0.5, a: 0.3, col: [0.62, 0.62, 0.76], windK: 0.6, drag: 0.15, jitter: 0.3 });
     }
     // snow
@@ -439,7 +460,7 @@ function frame(now) {
   updateCamera(dt);
 
   // ---- audio
-  Sound.update(dt, { song: room ? room.song || room.kind : 'out', indoor: !!room, fire: fireAmt, musicVol: room ? 0.55 : 0.32, windMul: room ? 0.6 : 0.8 + G.wind * 0.4 });
+  Sound.update(dt, { song: room ? room.song || room.kind : G.cozy && G.cozySong ? G.cozySong : 'out', indoor: !!room, fire: fireAmt, musicVol: room ? 0.55 : G.cozy ? 0.5 : 0.32, windMul: room ? 0.6 : 0.8 + G.wind * 0.4 });
 
   // ---- render
   G.fade = approach(G.fade, G.fadeTarget, 2.2, dt);

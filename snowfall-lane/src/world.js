@@ -5,6 +5,7 @@ import { T } from './tex.js';
 import { buildTown } from './town.js';
 import { buildQuests } from './quests.js';
 import { buildLife } from './life.js';
+import { buildOutskirts } from './outskirts.js';
 import { COL, flatFace, MAT, Batch, boxG, tr, wobble, boxMap, snowCap, icicles, drift, fir, bareTree, lampPost, fence, barrel, crate, bench, halo, pool, Fire, V3, toon } from './build.js';
 import { part, bird, owl } from './chars.js';
 
@@ -16,10 +17,10 @@ export const STREAM_X = -48.5;
 export function groundY(x, z) {
   let h = 0;
   if (z < -44) h += (-44 - z) * 0.16 + 0.6 * noise1(x * 0.08, 3) * Math.min(1, (-44 - z) / 6);
-  if (z > 16) h -= (z - 16) * 0.3;
+  if (z > 16) h -= Math.min((z - 16) * 0.3, 8) - Math.max(0, z - 82) * 0.4;
   const sx = Math.abs(x - STREAM_X);
   if (sx < 3.4) h -= 1.6 * smooth(clamp((3.4 - sx) / 1.6, 0, 1));
-  if (x > 59) h -= (x - 59) * 0.35;
+  if (x > 59) h -= Math.min((x - 59) * 0.35, 9.5) - Math.max(0, x - 126) * 0.5; // the east valley: a slope, a flat floor with a lake, then the far hills
   if (x < -62) h += (-62 - x) * 0.2;
   return h;
 }
@@ -122,7 +123,8 @@ export function buildVillage(scene, G) {
     ice.rotation.x = -Math.PI / 2; ice.position.set(STREAM_X, -1.42, -10); root.add(ice);
     T.ice().repeat.set(1, 20);
     const s = new THREE.Shape(); const bw = 8.6;
-    s.moveTo(-bw / 2, -1.8); s.lineTo(-2.4, -1.8); s.lineTo(-2.4, -0.9); s.absarc(0, -0.9, 2.4, Math.PI, 0, true); s.lineTo(2.4, -1.8); s.lineTo(bw / 2, -1.8); s.lineTo(bw / 2, 0.1); s.lineTo(-bw / 2, 0.1); s.lineTo(-bw / 2, -1.8);
+    const ex = 1.6; // the deck runs out in a gentle slope that sinks into the bank, so no raw stone edge is left standing
+    s.moveTo(-bw / 2 - ex, -1.8); s.lineTo(-2.4, -1.8); s.lineTo(-2.4, -0.9); s.absarc(0, -0.9, 2.4, Math.PI, 0, true); s.lineTo(2.4, -1.8); s.lineTo(bw / 2 + ex, -1.8); s.lineTo(bw / 2 + ex, -0.7); s.lineTo(bw / 2, 0.1); s.lineTo(-bw / 2, 0.1); s.lineTo(-bw / 2 - ex, -0.7); s.lineTo(-bw / 2 - ex, -1.8);
     const g = new THREE.ExtrudeGeometry(s, { depth: 10.8, bevelEnabled: false, curveSegments: 14 }); tr(g, STREAM_X, 0, -5); wobble(g, 0.05, 1, 3);
     B.add(MAT.lam(T.stone('#9c9ab4', 2)), g, { map: 2 });
     for (const z of [-4.95, 5.65]) {
@@ -130,6 +132,7 @@ export function buildVillage(scene, G) {
       snowCap(B, STREAM_X, 0.8, z, bw, 0.4, 0.18, 70 + z); icicles(B, STREAM_X - bw / 2, STREAM_X + bw / 2, 0.72, z + 0.2, 9, 1.5);
     }
     icicles(B, STREAM_X - 2.3, STREAM_X + 2.3, -0.9, 5.85, 4, 1.4);
+    for (const sx of [-1, 1]) for (const z of [-4.2, 5.0]) drift(B, STREAM_X + sx * (bw / 2 + 0.3), z, 1.6, 0.45, 1.4, 90 + sx * 3 + z);
     W.boxes.push({ x0: STREAM_X - bw / 2, x1: STREAM_X + bw / 2, z0: 5.4, z1: 6.5 }, { x0: STREAM_X - bw / 2, x1: STREAM_X + bw / 2, z0: -5.6, z1: -4.6 });
     // a forgotten little skate on the ice
     const sk = new THREE.Group(); part(sk, new THREE.BoxGeometry(0.3, 0.12, 0.1), '#8a3a3a'); part(sk, new THREE.BoxGeometry(0.4, 0.02, 0.03), '#d0d4e0', 0, -0.07, 0); sk.position.set(STREAM_X + 0.6, -1.3, 9); sk.rotation.y = 0.7; root.add(sk);
@@ -687,6 +690,7 @@ export function buildVillage(scene, G) {
   }
   buildQuests({ W, G, root, addLight, act, circ, walkY });
   buildLife({ W, G, root, addLight, act, circ, walkY });
+  buildOutskirts({ W, G, root, addLight, act, circ, groundY });
   COL.circ = COL.box = null;
   B.build(root);
   W.root = root;
