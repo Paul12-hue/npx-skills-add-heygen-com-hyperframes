@@ -9,9 +9,16 @@ const Sound = {
     if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
+    // iOS: treat the game as media playback, so it sounds right away and not only after a later tap
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
     const ctx = this.ctx = new AC();
+    if (ctx.state !== 'running') ctx.resume();
     // iOS: play a silent buffer inside the gesture to unlock output
     const sb = ctx.createBuffer(1, 1, 22050); const ss = ctx.createBufferSource(); ss.buffer = sb; ss.connect(ctx.destination); ss.start(0);
+    // keep waking the output on every touch until it really runs (Safari can start it suspended or interrupted)
+    const wake = () => { if (ctx.state !== 'running') ctx.resume(); };
+    for (const ev of ['touchstart', 'touchend', 'pointerdown', 'click', 'keydown']) addEventListener(ev, wake, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 
     this.master = ctx.createGain(); this.master.gain.value = 0.9;
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 3;
@@ -75,7 +82,15 @@ const Sound = {
   },
   setMuted(m) {
     this.muted = m;
-    if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.08);
+    this._applyGain();
+  },
+  // silence everything (music, wind, fire, effects) while the player's own video plays
+  setDucked(d) {
+    this.ducked = d;
+    this._applyGain();
+  },
+  _applyGain() {
+    if (this.master) this.master.gain.setTargetAtTime(this.muted || this.ducked ? 0 : 0.9, this.ctx.currentTime, this.ducked ? 0.3 : 0.08);
   },
   // called each frame with the scene's ambience state
   update(dt, st) {

@@ -35,6 +35,7 @@ export function setupCozyVideo(G) {
   G.cozyVidStart = () => {
     if (!url) return;
     G.cozyVid.playing = true; document.body.classList.add('cozyvid');
+    if (typeof Sound !== 'undefined') Sound.setDucked(true);
     try { vid.currentTime = 0; } catch (e) {}
     vid.muted = false;
     const p = vid.play();
@@ -43,6 +44,7 @@ export function setupCozyVideo(G) {
   G.cozyVidStop = () => {
     if (!G.cozyVid.playing) return;
     G.cozyVid.playing = false; document.body.classList.remove('cozyvid');
+    if (typeof Sound !== 'undefined') Sound.setDucked(false);
     setTimeout(() => { if (!G.cozyVid.playing) vid.pause(); }, 1600);
   };
   const tap = (el, fn) => {
