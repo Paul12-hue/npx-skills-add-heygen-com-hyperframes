@@ -100,13 +100,14 @@ function transition(fn) {
   if (G.busy) return; G.busy = true; G.fadeTarget = 1;
   setTimeout(() => { fn(); G.fadeTarget = 0; setTimeout(() => { G.busy = false; }, 450); }, 520);
 }
+G.sitAt = (x, z, yaw, y, view = null) => { pl.seat = { x, z, yaw, y, view, ex: pl.x, ez: pl.z, eyaw: pl.yaw, t: 0, mode: 'in' }; pl.poseT = 0; Sound.creak && Sound.creak(0.25); };
 G.enter = (kind, id) => {
   Sound.door(true);
   transition(() => {
     const R = getRoom(kind); room = R; scene = R.scene; G.mode = 'in';
     retDoor = W.doors[id];
     moveShared(R.scene);
-    pl.x = R.spawn.x; pl.z = R.spawn.z; pl.yaw = R.spawn.yaw; pl.pose = 'stand'; pl.view = null; pl.yOff = 0; pl.vx = pl.vz = 0;
+    pl.x = R.spawn.x; pl.z = R.spawn.z; pl.yaw = R.spawn.yaw; pl.pose = 'stand'; pl.view = null; pl.yOff = 0; pl.seat = null; pl.vx = pl.vz = 0;
     G.wetT = 9; snapCam = true;
     if (kind === 'bakery') Sound.shopBell(); else Sound.door(false);
   });
@@ -116,7 +117,7 @@ G.exit = () => {
   transition(() => {
     room = null; scene = outdoor; G.mode = 'out'; moveShared(outdoor);
     const o = retDoor && retDoor.out; if (o) { pl.x = o.x; pl.z = o.z; } else if (retDoor) { pl.x = retDoor.x; pl.z = retDoor.z + 0.4; }
-    pl.yaw = o ? o.yaw : 0; pl.pose = 'stand'; pl.yOff = 0; pl.view = null; snapCam = true; camYaw = camYawT = pl.yaw;
+    pl.yaw = o ? o.yaw : 0; pl.pose = 'stand'; pl.yOff = 0; pl.seat = null; pl.view = null; snapCam = true; camYaw = camYawT = pl.yaw;
     setTimeout(() => Sound.door(false), 200);
   });
 };
@@ -265,7 +266,7 @@ function updateLights(dt, t) {
     const fl = s.flick ? 1 - s.flick * 0.35 * (0.5 + 0.5 * noise1(t * 9 + s.pos.x, 2)) : 1;
     const target = s.power * fl * (room ? 14 : 9);
     p.cur = approach(p.cur, target, 30, dt);
-    p.L.intensity = p.cur; p.L.position.copy(s.pos); p.L.color.copy(s.col); p.L.distance = s.dist * 1.6; p.L.decay = 1.5;
+    p.L.intensity = p.cur * 0.66; p.L.position.copy(s.pos); p.L.color.copy(s.col); p.L.distance = s.dist * 1.6; p.L.decay = 0.9; // soft falloff: no blown-out hot spots on nearby tables
   }
 }
 
@@ -349,8 +350,30 @@ function frame(now) {
   const tvx = wx * maxV * im, tvz = wz * maxV * im;
   const acc = im > 0.05 ? 9 : 12;
   pl.vx = approach(pl.vx, tvx, acc, dt); pl.vz = approach(pl.vz, tvz, acc, dt);
+  // sitting: hop up into the seat, stay there (no collision pushing us off), hop back down when moving
+  const seat = pl.seat;
+  if (seat) {
+    pl.vx = pl.vz = 0;
+    if (seat.mode === 'in') {
+      seat.t = Math.min(1, seat.t + dt / 0.5); const k = smooth(seat.t);
+      pl.x = lerp(seat.ex, seat.x, k); pl.z = lerp(seat.ez, seat.z, k);
+      pl.yOff = seat.y * k + Math.sin(k * Math.PI) * 0.28;
+      let d = seat.yaw - seat.eyaw; d = Math.atan2(Math.sin(d), Math.cos(d)); pl.yaw = seat.eyaw + d * k;
+      pl.pose = seat.t < 0.55 ? 'stand' : 'sit'; if (seat.t < 0.6) pl.poseT = 0;
+      if (seat.t >= 1) { seat.mode = 'sat'; if (seat.view) pl.view = seat.view; }
+    } else if (seat.mode === 'sat') {
+      if (pl.pose !== 'sit') pl.pose = 'sit';
+      if (im > 0.1) { seat.mode = 'out'; seat.t = 0; pl.view = null; pl.pose = 'stand'; }
+    } else {
+      seat.t = Math.min(1, seat.t + dt / 0.35); const k = smooth(seat.t);
+      pl.x = lerp(seat.x, seat.ex, k); pl.z = lerp(seat.z, seat.ez, k);
+      pl.yOff = seat.y * (1 - k) + Math.sin(k * Math.PI) * 0.22; pl.pose = 'stand';
+      if (seat.t >= 1) { pl.seat = null; pl.yOff = 0; }
+    }
+    im = 0;
+  }
   if (im > 0.1 && pl.pose !== 'walk') { pl.pose = 'walk'; pl.poseDur = 0; pl.yOff = 0; pl.view = null; }
-  const [nx, nz] = collide(pl.x + pl.vx * dt, pl.z + pl.vz * dt);
+  const [nx, nz] = seat ? [pl.x, pl.z] : collide(pl.x + pl.vx * dt, pl.z + pl.vz * dt);
   pl.speed = Math.hypot(nx - pl.x, nz - pl.z) / Math.max(dt, 1e-4);
   pl.x = nx; pl.z = nz;
   if (pl.speed > 0.15) { const ty = Math.atan2(pl.vx, pl.vz); let d = ty - pl.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); pl.yaw += d * Math.min(1, dt * 10); }

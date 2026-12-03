@@ -110,7 +110,7 @@ function armchair(R, B, x, z, ry, col, sitIcon = true) {
   R.circ(x, z, 0.75);
   if (sitIcon) {
     const fx = Math.sin(ry), fz = Math.cos(ry);
-    R.act(x + fx * 1.0, z + fz * 1.0, 1.0, 'sit', (pl) => { pl.pose = 'sit'; pl.poseT = 0; pl.x = x + fx * 0.1; pl.z = z + fz * 0.1; pl.yaw = ry; pl.yOff = 0.36; }, { py: 1.8 });
+    R.act(x + fx * 1.0, z + fz * 1.0, 1.0, 'sit', () => { R.G.sitAt(x + fx * 0.12, z + fz * 0.12, ry, 0.52); }, { py: 1.8, when: () => !R.G.player.seat });
   }
   return g;
 }
@@ -313,8 +313,8 @@ const BUILD = {
     const stone = MAT.lam(T.stone('#8a8090', 9));
     fireplace(R, B, 3.6, 2.4, stone, 6.0);
     // bookcase full to bursting; one book wants to be pulled out
-    { const wood = MAT.lam(T.wood('#4a2e22', 34)); box(B, wood, 3.0, 2.0, 0.45, -3.8, 1.0, -3.3, 0, 1, 0.01);
-      box(B, MAT.col('#2a1a16'), 2.8, 1.9, 0.05, -3.8, 1.0, -3.52, 0, 0, 0);
+    { const wood = MAT.lam(T.wood('#4a2e22', 34)); for (const sx of [-1, 1]) box(B, wood, 0.1, 2.0, 0.45, -3.8 + sx * 1.45, 1.0, -3.3, 0, 1, 0.005); box(B, wood, 3.0, 0.1, 0.47, -3.8, 1.97, -3.3, 0, 1, 0.005);
+      box(B, MAT.col('#2a1a16'), 2.9, 1.95, 0.05, -3.8, 1.0, -3.5, 0, 0, 0);
       for (const y of [0.08, 0.55, 1.02, 1.49]) { box(B, wood, 2.9, 0.06, 0.42, -3.8, y, -3.28, 0, 1, 0.005); bookRow(B, -5.2, -2.4, y + 0.03, -3.3, 70 + y * 10); }
       R.box(-5.35, -2.25, -3.6, -3.0);
       const bk = part(R.group, new THREE.BoxGeometry(0.1, 0.36, 0.3), '#2f5a4a', -3.0, 1.26, -3.28, 1, 1, 1, 0.006);
@@ -750,6 +750,26 @@ Object.assign(BUILD, {
     const st = new THREE.Group(); st.position.set(-0.8, 0, 0.2); R.group.add(st); part(st, new THREE.CylinderGeometry(0.02, 0.02, 1.2, 5), '#2a2230', 0, 0.6, 0, 1, 1, 1, 0.005); const sp = part(st, new THREE.BoxGeometry(0.5, 0.36, 0.02), '#f2ead8', 0, 1.25, 0, 1, 1, 1, 0.006); sp.rotation.x = -0.3; R.circ(-0.8, 0.2, 0.25);
     keeper(R, 0.8, -2.5, { fur: '#c8c0b0', coat: '#3a3a5a', hat: 'top', ears: 'long', scale: 0.9 }, 0, V3(0.8, 0, -1.4), 'wave', () => { R.G.tune(0.8, 1.6, -2.5, 4); });
     armchair(R, B, -4.6, 1.4, 0.7, '#6a3a4a');
+    // filling the shop: a rug, a harp, a cello, a shelf of sheet music, hanging sleigh bells and a stool
+    { const g = new THREE.PlaneGeometry(3.6, 2.4); tr(g, -1.0, 0.012, 0.6, -Math.PI / 2); B.add(MAT.lam(T.carpet('#3a4a6a', '#d8b060', 37)), g); }
+    { const hp = new THREE.Group(); hp.position.set(-1.9, 0, -2.5); hp.rotation.y = 0.5; R.group.add(hp);
+      part(hp, new THREE.BoxGeometry(0.5, 0.12, 0.3), '#8a5a2a', 0, 0.06, 0, 1, 1, 1, 0.008);
+      const col = part(hp, new THREE.CylinderGeometry(0.05, 0.06, 1.7, 8), '#c8a050', -0.2, 0.9, 0, 1, 1, 1, 0.008); void col;
+      const nk = part(hp, new THREE.TorusGeometry(0.45, 0.05, 6, 16, 1.6), '#c8a050', 0.1, 1.55, 0, 1, 1, 1, 0.008); nk.rotation.z = 0.5;
+      part(hp, new THREE.BoxGeometry(0.12, 1.5, 0.16), '#8a5a2a', 0.32, 0.8, 0, 1, 1, 1, 0.008).rotation.z = -0.35;
+      const strings = []; for (let i = 0; i < 9; i++) { const st2 = part(hp, new THREE.CylinderGeometry(0.004, 0.004, 1.2 - i * 0.07, 3), '#f2e6c0', -0.12 + i * 0.05, 0.85 + i * 0.03, 0, 1, 1, 1, 0); strings.push(st2); }
+      R.circ(-1.9, -2.5, 0.45);
+      let hs = -1;
+      R.upd.push((t, dt) => { if (hs < 0) return; const prev = hs; hs += dt; strings.forEach((st2, i) => { const at = i * 0.09; if (hs >= at && prev < at) Sound.chime(440 * Math.pow(2, ([60, 62, 64, 67, 69, 72, 74, 76, 79][i] - 69) / 12), 0.05); st2.position.x = -0.12 + i * 0.05 + (hs > at && hs < at + 0.5 ? Math.sin((hs - at) * 60) * 0.01 : 0); }); if (hs > 1.4) hs = -1; });
+      R.act(-1.6, -1.5, 0.9, 'note', () => { if (hs >= 0) return; hs = 0; R.G.tune(-1.9, 1.8, -2.5, 4); }, { py: 2.2, at: V3(-1.9, 0, -2.5) }); }
+    { const ce = new THREE.Group(); ce.position.set(4.2, 0, -2.9); ce.rotation.z = 0.12; R.group.add(ce);
+      part(ce, new THREE.SphereGeometry(0.32, 12, 10), '#8a4a20', 0, 0.45, 0, 1, 1.0, 0.45, 0.01); part(ce, new THREE.SphereGeometry(0.26, 12, 10), '#8a4a20', 0, 0.95, 0, 1, 0.9, 0.45, 0.01);
+      part(ce, new THREE.BoxGeometry(0.06, 0.9, 0.05), '#2a1a14', 0, 1.5, 0.05, 1, 1, 1, 0.006); part(ce, new THREE.SphereGeometry(0.05, 6, 4), '#2a1a14', 0, 1.97, 0.05, 1, 1.4, 1, 0.004);
+      R.circ(4.2, -2.9, 0.4); }
+    wallShelf(R, B, 3.9, 2.4, -3.45, 1.4, 41, 0);
+    for (let i = 0; i < 5; i++) { const bl = part(R.group, new THREE.SphereGeometry(0.07, 8, 6), '#d8b050', -3.6 + i * 0.25, 3.0 - Math.sin(i / 4 * Math.PI) * 0.25, -3.35, 1, 1, 1, 0.005); void bl; }
+    part(R.group, new THREE.CylinderGeometry(0.22, 0.2, 0.5, 10), '#5a3a2a', -3.4, 0.25, -1.9, 1, 1, 1, 0.008); part(R.group, new THREE.CylinderGeometry(0.25, 0.25, 0.06, 12), '#8a3a3a', -3.4, 0.52, -1.9, 1, 1, 1, 0.006); R.circ(-3.4, -1.9, 0.3);
+    lamp(R, -5.0, 1.55, -2.6, true, true);
     cozy(R, B, { beams: [[4.3, -2.6], [4.3, -0.5], [4.3, 1.6]], garland: [3.7, -2.2, 3.6], multi: true, lights: [[-3, 3.6, -1], [2.5, 3.6, -0.5], [0, 3.6, 1.6]], plants: [[-5.8, -2.6, 1.0]], stars: [[0.2, 2.2], [1.0, 2.35]] });
     R.spawn = { x: 5.0, z: -2.1, yaw: 0 };
   },

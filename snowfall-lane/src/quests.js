@@ -118,7 +118,7 @@ export function buildQuests({ W, G, root, addLight, act, circ, walkY }) {
     const targets = doors.length ? [...new Set([pickDoor(-33, 8), pickDoor(14, 8), pickDoor(-8, -25)])] : [];
     q.need = targets.length || 1;
     const furs = ['#b89a7a', '#7a6a60', '#d8b890'], coats = ['#7a5a9a', '#3a6a5a', '#a85a4a'];
-    targets.forEach((d, i) => {
+    targets.forEach((d, i) => { d.quest = true;
       const L = addLight(d.pos.clone().setY(1.5), '#ffbe6a', 0, 6);
       const nb = villager(root, { fur: furs[i], coat: coats[i], ears: ['round', 'point', 'long'][i], hat: i === 1 ? '#c8402f' : null });
       nb.g.position.copy(d.inner).setY(walkY(d.inner.x, d.inner.z)); nb.g.rotation.y = d.yaw; nb.g.scale.setScalar(0.001); nb.g.visible = false;

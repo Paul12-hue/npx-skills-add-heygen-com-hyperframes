@@ -2,7 +2,7 @@
 // Christmas market, strings of lights everywhere and villagers out walking.
 import * as THREE from '../vendor/three.module.min.js';
 import { T } from './tex.js';
-import { MAT, boxG, tr, wobble, snowCap, icicles, drift, fir, lampPost, halo, pool, bench, barrel, crate, fence, Bulbs, V3 } from './build.js';
+import { MAT, boxG, tr, wobble, flatFace, snowCap, icicles, drift, fir, lampPost, halo, pool, bench, barrel, crate, fence, Bulbs, V3 } from './build.js';
 import { villager } from './chars.js';
 import { HOUSES, X, K, walkY } from './world.js';
 
@@ -28,7 +28,7 @@ export function buildTown(B, root, W, G, addLight, act, circ) {
     const P = (x, y, z) => V3(x, y, z).applyMatrix4(Mx);
     B.xf = Mx;
     const wm = wallMat(seed, rr() < 0.25), gable = rr() < 0.5, o2 = 0.45, rh = 1.6 + rr() * 1.4;
-    let g = boxG(w, h, D, 1); tr(g, w / 2, h / 2, -D / 2); wobble(g, 0.05, 0.6, seed); B.add(wm, g, { map: 3 });
+    let g = boxG(w, h, D, 1); tr(g, w / 2, h / 2, -D / 2); wobble(g, 0.05, 0.6, seed); flatFace(g, 'z', 0); B.add(wm, g, { map: 3 });
     g = boxG(w + 0.06, 0.4, 0.1); tr(g, w / 2, 0.2, 0.03); B.add(MAT.lam(T.stone('#6a6680', 7)), g, { map: 2 });
     // roof
     if (!gable) {
@@ -65,8 +65,7 @@ export function buildTown(B, root, W, G, addLight, act, circ) {
         // a deep frame with the leaf set back inside it, so the door sits in the wall
         for (const sx of [-1, 1]) { g = boxG(0.15, dh + 0.15, 0.2); tr(g, x + sx * (dw / 2 + 0.075), (dh + 0.15) / 2, 0.06); B.add(frame, g); }
         g = boxG(dw + 0.3, 0.15, 0.2); tr(g, x, dh + 0.075, 0.06); B.add(frame, g);
-        g = new THREE.PlaneGeometry(dw, dh); tr(g, x, dh / 2, -0.02); B.add(MAT.col('#1a1418'), g);
-        g = boxG(dw, dh, 0.06); tr(g, x, dh / 2, 0.0); B.add(doorMats[seed % doorMats.length], g, { map: 1.2 });
+                g = boxG(dw, dh, 0.06); tr(g, x, dh / 2, 0.04); B.add(doorMats[seed % doorMats.length], g, { map: 1.2 });
         g = boxG(dw + 0.6, 0.18, 0.6); tr(g, x, 0.09, 0.35); B.add(MAT.lam(T.stone('#8a88a4', 4)), g, { map: 1.5 });
         snowCap(B, x, dh + 0.15, 0.08, dw + 0.35, 0.15, 0.09, seed);
         if (rr() < 0.7) { g = new THREE.TorusGeometry(0.2, 0.07, 6, 16); tr(g, x, dh - 0.45, 0.1); B.add(MAT.lam(T.needles('#2f6a3e', 5)), g, { map: 0.3 }); for (let k = 0; k < 7; k++) bulbs.add(P(x + Math.cos(k * 0.9) * 0.2, dh - 0.45 + Math.sin(k * 0.9) * 0.2, 0.19), k % 2 ? '#ff5a4a' : WARM, 0.18); }

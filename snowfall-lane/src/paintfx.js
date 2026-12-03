@@ -65,7 +65,10 @@ void main(){
   vec2 sdir = vec2(cos(ang), sin(ang));
   float slen = (texture2D(tNoise, sp / 23.0 + boil * 0.05).g - 0.5) * 7.0;
   vec2 puv = uv + sdir * slen * px * radius;
-  vec3 col = paint(puv, 2.4);
+  // the colour wash is laid a touch out of register with the ink, as when painted by hand
+  vec2 reg = (texture2D(tNoise, base * 0.35 + boil * 0.02).rg - 0.5) * px * 3.2 * radius + vec2(0.8, -0.6) * px * radius;
+  vec3 col = paint(puv + reg, 2.4);
+  vec3 rawc = texture2D(tColor, uv).rgb;
   vec3 blur = texture2D(tBlur, base).rgb;
 
   // flatten into a few soft tones, like gouache mixed on a palette
@@ -78,7 +81,7 @@ void main(){
 
   // ink: thick, uneven, slightly broken dip-pen lines
   float d0 = lin(uv);
-  float w = (1.4 + texture2D(tNoise, base * 4.0 + boil * 1.7).b * 2.0) * radius;
+  float w = (1.8 + texture2D(tNoise, base * 4.0 + boil * 1.7).b * 2.6) * radius;
   float dl = lin(uv - vec2(px.x * w, 0.0)), dr = lin(uv + vec2(px.x * w, 0.0));
   float du = lin(uv - vec2(0.0, px.y * w)), dd = lin(uv + vec2(0.0, px.y * w));
   float e = (abs(dl + dr - 2.0 * d0) + abs(du + dd - 2.0 * d0)) / max(d0, 0.5);
@@ -91,8 +94,8 @@ void main(){
   float sky = step(far * 0.97, d0);
   line *= ink * mix(0.3, 1.0, distFade) * (1.0 - sky);
   line *= smoothstep(0.05, 0.45, texture2D(tNoise, base * 5.0 + boil * 0.5).g + 0.3);
-  vec3 inkCol = vec3(0.17, 0.1, 0.12);
-  col = mix(col, inkCol * (0.5 + col * 0.35), line * 0.95);
+  vec3 inkCol = mix(vec3(0.17, 0.1, 0.12), rawc * 0.32 + vec3(0.05, 0.03, 0.04), 0.45);
+  col = mix(col, inkCol * (0.6 + col * 0.3), line * 0.95);
 
   // coarse bristle marks across every surface
   float st1 = texture2D(tNoise, vec2(dot(sp, sdir) / 260.0, dot(sp, vec2(-sdir.y, sdir.x)) / 34.0) + boil * 0.03).r;
@@ -100,10 +103,23 @@ void main(){
   float strokes = mix(st1, st2, 0.35) - 0.5;
   col *= 1.0 + strokes * 0.26 * (1.0 - sky * 0.4);
 
+  // pencil hatching where the light falls away: two loose, wobbly directions
+  float lh = luma(col);
+  vec2 hp = base * res / radius;
+  float hw = (texture2D(tNoise, hp / 140.0 + boil * 0.07).r - 0.5) * 9.0;
+  float h1 = abs(fract((hp.x + hp.y + hw) / 7.0) - 0.5);
+  float h2 = abs(fract((hp.x - hp.y + hw * 1.3) / 8.0) - 0.5);
+  float hBreak = smoothstep(0.35, 0.6, texture2D(tNoise, hp / 55.0 + boil * 0.11).g);
+  float hatch = (1.0 - smoothstep(0.04, 0.14, h1)) * (1.0 - smoothstep(0.1, 0.36, lh)) + (1.0 - smoothstep(0.04, 0.12, h2)) * (1.0 - smoothstep(0.04, 0.2, lh)) * 0.8;
+  col = mix(col, col * 0.62 + vec3(0.02, 0.015, 0.03), clamp(hatch * hBreak, 0.0, 1.0) * 0.6 * (1.0 - sky) * distFade);
+  // pigment granulation: tiny settled grains in the washes
+  float gran = texture2D(tNoise, hp / 6.0).b;
+  col *= 1.0 - smoothstep(0.62, 0.95, gran) * 0.12 * smoothstep(0.08, 0.35, lh) * (1.0 - smoothstep(0.6, 0.9, lh));
+
   // warm glow blooming into the night
   vec3 bloom = max(blur - 0.4, 0.0);
   col += bloom * vec3(1.2, 0.85, 0.5) * glow;
-  col += blur * vec3(0.07, 0.05, 0.08) * glow;
+  col += blur * vec3(0.035, 0.025, 0.04) * glow;
 
   // drawn on paper: fibres, tooth catching the dry brush, cream ground
   vec3 paperCol = vec3(0.95, 0.9, 0.8);
@@ -115,7 +131,7 @@ void main(){
   float thin = smoothstep(0.1, 0.45, strokes + 0.2) * tooth;
   col = mix(col, paperCol * (0.55 + 0.45 * luma(col) * 1.6), thin * 0.35 * (1.0 - sky * 0.5));
   // light areas are simply the paper left bare
-  col = mix(col, paperCol * 1.02, smoothstep(0.62, 0.95, luma(col)) * 0.35);
+  col = mix(col, paperCol * 1.02, smoothstep(0.7, 0.98, luma(col)) * 0.25);
 
   // pencil under-drawing: a second, lighter and looser outline
   vec2 off = (texture2D(tNoise, base * 0.9 + boil.yx).rg - 0.5) * px * 5.0 * radius;
@@ -128,7 +144,9 @@ void main(){
   // vintage print: faded blacks, warm cast, gentle saturation
   float lum = luma(col);
   col = mix(vec3(lum), col, 1.08);
-  col = col * vec3(1.04, 0.98, 0.88) + vec3(0.045, 0.035, 0.05) * (1.0 - lum);
+  col = col * vec3(1.04, 0.98, 0.88) + vec3(0.03, 0.022, 0.035) * (1.0 - lum);
+  // a little more body in the mid tones, as gouache dries darker than it goes on
+  { vec3 cc = clamp(col, 0.0, 1.0); col += (cc * cc * (3.0 - 2.0 * cc) - cc) * 0.28; }
   col *= mix(vec3(1.0), vec3(1.07, 1.0, 0.86), smoothstep(0.3, 1.0, lum) * warmth);
   // film grain, flicker, dust and the odd scratch, new every frame
   vec2 fr = vec2(fract(frame * 0.6180339), fract(frame * 0.7548776));

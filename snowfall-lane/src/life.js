@@ -276,7 +276,145 @@ export function buildLife({ W, G, root, addLight, act, circ, walkY }) {
     });
     lanternPost(47.5, -32.5); lanternPost(57, -0.5); lanternPost(-41.5, -32.5); lanternPost(6.5, -32.5);
   }
+
+  // =========================================== 8. neighbours out for an evening stroll, lantern in hand
+  {
+    const pushOut = (x, z) => {
+      for (const b of W.boxes) if (x > b.x0 - 0.35 && x < b.x1 + 0.35 && z > b.z0 - 0.35 && z < b.z1 + 0.35) { const dt2 = z - (b.z0 - 0.35), db = b.z1 + 0.35 - z; z = dt2 < db ? b.z0 - 0.35 : b.z1 + 0.35; }
+      for (const c of W.circles) { const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz), r = c.r + 0.35; if (d < r && d > 1e-4) { x = c.x + dx / d * r; z = c.z + dz / d * r; } }
+      return [x, z];
+    };
+    const looks = [
+      { fur: '#b89a7a', coat: '#6a3a5a', hat: '#e8dcc0', ears: 'round', lantern: true, scarf: '#e8c070' },
+      { fur: '#8a7a70', coat: '#2f4a5a', hat: 'top', ears: 'long', lantern: true },
+      { fur: '#d8b890', coat: '#7a5a2a', hat: '#c8402f', ears: 'pointy', lantern: true, scarf: '#3a6a5a' },
+      { fur: '#e8e0d8', coat: '#4a5a3a', hat: '#4a6a9a', ears: 'round', lantern: true, scale: 0.75 },
+    ];
+    const paths = [[-44, 50, -0.8], [-30, 44, 1.6], [-40, 50, -32.6], [-20, 40, -31.4]];
+    paths.forEach(([xa, xb, pz], i) => {
+      const v = villager(root, looks[i]);
+      const L = addLight(V3(0, 1.2, 0), '#ffbe6a', 0.6, 5, 0.25);
+      const w = { x: lerp(xa, xb, 0.2 + i * 0.2), z: pz, dir: i % 2 ? -1 : 1, pause: 0, wave: 0, ph: i * 1.7 };
+      const a = act(w.x, w.z, 1.3, 'wave', () => { w.wave = 2.2; w.pause = 3; Sound.giggle(); G.love(w.x, 1.9, w.z, 5); }, { py: 2.3 });
+      upd((t, dt, pl) => {
+        const dp = Math.hypot(pl.x - w.x, pl.z - w.z);
+        w.wave = Math.max(0, w.wave - dt); w.pause = Math.max(0, w.pause - dt);
+        if (dp < 2.4 && w.pause <= 0) w.pause = 0.6; // stop for a chat when the fox comes close
+        let moving = false;
+        if (w.pause <= 0) {
+          const nx = w.x + w.dir * 1.05 * dt; let [px, pz2] = pushOut(nx, w.z + (pz - w.z) * Math.min(1, dt * 0.8));
+          if (Math.abs(px - nx) > 0.5) { w.dir *= -1; } else { w.x = px; w.z = pz2; moving = true; }
+          if (w.x > xb) w.dir = -1; if (w.x < xa) w.dir = 1;
+        }
+        const tq = Math.floor(t * 12) / 12;
+        const ty = dp < 4 && !moving ? Math.atan2(pl.x - w.x, pl.z - w.z) : (w.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+        let dd = ty - v.g.rotation.y; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); v.g.rotation.y += dd * Math.min(1, dt * 5);
+        if (moving) w.ph += dt * 6;
+        v.g.position.set(w.x, gy(w.x, w.z), w.z);
+        v.body.position.y = moving ? Math.abs(Math.sin(w.ph)) * 0.05 : 0;
+        v.legs.forEach((l, k) => { l.rotation.x = moving ? Math.sin(Math.floor(w.ph * 2) / 2 + k * Math.PI) * 0.5 : 0; });
+        v.arms[0].rotation.x = w.wave > 0 ? -2.6 : moving ? -Math.sin(w.ph) * 0.3 : 0; v.arms[0].rotation.z = w.wave > 0 ? 0.3 + Math.sin(tq * 14) * 0.4 : 0;
+        if (v.lantern) v.lantern.rotation.x = Math.sin(w.ph * 2) * 0.15;
+        a.pos.set(w.x, 0, w.z); a.at = a.pos;
+        L.pos.set(w.x + Math.sin(v.g.rotation.y + 0.6) * 0.3, gy(w.x, w.z) + 0.9, w.z + Math.cos(v.g.rotation.y + 0.6) * 0.3);
+      });
+    });
+  }
+
+  // =========================================== 9. knock on any front door: someone opens up and says hello
+  {
+    const doors = (W.townDoors || []).filter((d) => !d.enter && !d.quest);
+    const greeters = [
+      villager(root, { fur: '#c8a888', coat: '#8a4a3a', hat: null, ears: 'round', scarf: '#e8c070' }),
+      villager(root, { fur: '#9a8a80', coat: '#3a5a7a', hat: '#e8dcc0', ears: 'long' }),
+      villager(root, { fur: '#e0d0c0', coat: '#5a7a4a', hat: null, ears: 'pointy', scale: 0.7 }),
+    ];
+    greeters.forEach((v) => { v.g.visible = false; });
+    let cur = null;
+    const L = addLight(V3(0, -50, 0), '#ffc078', 0, 7, 0.1);
+    doors.forEach((d, i) => {
+      const fx = Math.sin(d.yaw), fz = Math.cos(d.yaw);
+      d.cool = 0;
+      act(d.pos.x + fx * 0.4, d.pos.z + fz * 0.4, 1.2, 'knock', (pl) => {
+        if (cur || d.cool > 0) return;
+        pl.pose = 'knock'; pl.poseT = 0; pl.faceTo(d.pos.x, d.pos.z); Sound.knock(3);
+        cur = { d, v: greeters[i % greeters.length], t: -0.9, fx, fz, gift: Math.random() < 0.5 };
+      }, { py: 2.4, when: () => !cur && d.cool <= 0 });
+    });
+    upd((t, dt, pl) => {
+      for (const d of doors) d.cool = Math.max(0, d.cool - dt);
+      if (!cur) return;
+      const c = cur, v = c.v; c.t += dt;
+      if (c.t < 0) return;
+      const out = c.t < 0.5 ? c.t / 0.5 : c.t < 3.6 ? 1 : Math.max(0, 1 - (c.t - 3.6) / 0.5);
+      if (c.t - dt < 0) { Sound.latch && Sound.latch(); v.g.visible = true; }
+      v.g.position.set(c.d.pos.x - c.fx * (0.75 - out * 0.85), gy(c.d.pos.x, c.d.pos.z), c.d.pos.z - c.fz * (0.75 - out * 0.85));
+      v.g.rotation.y = c.d.yaw;
+      L.pos.set(c.d.pos.x + c.fx * 0.6, 1.4, c.d.pos.z + c.fz * 0.6); L.power = out * 1.3;
+      const tq = Math.floor(t * 12) / 12;
+      v.arms[0].rotation.x = c.t > 0.5 && c.t < 2.2 ? -2.6 : c.t > 2.2 && c.t < 3.2 && c.gift ? -1.3 : 0; v.arms[0].rotation.z = c.t > 0.5 && c.t < 2.2 ? 0.3 + Math.sin(tq * 14) * 0.4 : 0;
+      v.head.rotation.z = Math.sin(tq * 3) * 0.1;
+      if (c.t > 0.6 && c.t - dt <= 0.6) { Sound.giggle(); G.love(v.g.position.x, 1.8, v.g.position.z, 5); }
+      if (c.gift && c.t > 2.4 && c.t - dt <= 2.4) { pl.pose = 'eat'; pl.poseT = 0; pl.poseDur = 1.5; Sound.munch(); G.love(pl.x, 1.3, pl.z, 3); }
+      if (!c.gift && c.t > 2.4 && c.t - dt <= 2.4) { Sound.jingle(); for (let k = 0; k < 24; k++) G.glow.emit({ x: v.g.position.x, y: 1.4, z: v.g.position.z, vx: (Math.random() - 0.5) * 2, vy: 1 + Math.random() * 1.5, vz: (Math.random() - 0.5) * 2, drag: 1.4, life: 1.2, size: 0.06, col: [1, 0.85, 0.5] }); }
+      if (c.t > 4.1) { v.g.visible = false; L.power = 0; c.d.cool = 25; cur = null; Sound.latch && Sound.latch(); }
+    });
+  }
+
+  // =========================================== 10. a snowball target in the east field
+  {
+    const tx = 46.5, tz = -21.5, y = gy(tx, tz);
+    const board = new THREE.Group(); board.position.set(tx, y + 1.3, tz); root.add(board);
+    for (const s2 of [-1, 1]) part(root, new THREE.CylinderGeometry(0.05, 0.06, 1.4, 6), '#5a3a28', tx + s2 * 0.5, y + 0.7, tz - 0.05, 1, 1, 1, 0.006);
+    const rings = ['#f2ead8', '#c8402f', '#f2ead8', '#c8402f'].map((c, i) => { const m = part(board, new THREE.CylinderGeometry(0.62 - i * 0.15, 0.62 - i * 0.15, 0.05 + i * 0.01, 20), c, 0, 0, 0, 1, 1, 1, i ? 0 : 0.012); m.rotation.x = Math.PI / 2; return m; });
+    const starL = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), MAT.col('#8a7a50')); starL.scale.z = 0.3; starL.position.set(0, 0.95, 0); board.add(starL);
+    const starOn = MAT.glow('#ffe48a'), starOff = starL.material;
+    circ(tx, tz, 0.6);
+    const ball = part(root, new THREE.SphereGeometry(0.11, 8, 6), '#ffffff', 0, -10, 0, 1, 1, 1, 0.006);
+    let fly = -1, hits = 0, wob = 0, from = V3(), glowT = 0;
+    const tL = addLight(V3(tx, y + 2.2, tz + 0.8), '#ffe0a0', 0, 6);
+    upd((t, dt, pl) => {
+      wob = Math.max(0, wob - dt); glowT = Math.max(0, glowT - dt);
+      board.rotation.x = Math.sin(wob * 25) * wob * 0.25;
+      starL.rotation.y = t; starL.material = glowT > 0 ? starOn : starOff; tL.power = glowT > 0 ? 1.2 : 0;
+      if (fly < 0) return; fly += dt; const k = Math.min(1, fly / 0.55);
+      ball.position.set(lerp(from.x, tx + (Math.random() - 0.5) * 0.02, k), lerp(from.y, y + 1.3, k) + Math.sin(k * Math.PI) * 1.0, lerp(from.z, tz + 0.06, k));
+      if (k >= 1) {
+        fly = -1; ball.position.y = -10; wob = 0.6; hits++; Sound.poof(0.6); Sound.thump();
+        for (let i = 0; i < 18; i++) G.soft.emit({ x: tx, y: y + 1.3, z: tz + 0.1, vx: (Math.random() - 0.5) * 2, vy: Math.random() * 2, vz: Math.random() * 1.5, grav: 5, life: 0.8, size: 0.09, a: 0.9, col: [1, 1, 1] });
+        if (hits % 3 === 0) { glowT = 6; Sound.churchBell && Sound.churchBell(0.25); Sound.sparkle(); G.love(tx, y + 2.2, tz, 8); for (let i = 0; i < 50; i++) G.glow.emit({ x: tx, y: y + 2.2, z: tz, vx: (Math.random() - 0.5) * 3, vy: Math.random() * 3, vz: (Math.random() - 0.5) * 3, drag: 1.2, life: 1.6, size: 0.07, col: [[1, 0.5, 0.4], [1, 0.9, 0.4], [0.5, 0.9, 0.6], [0.5, 0.7, 1]][i % 4] }); }
+      }
+    });
+    act(tx, tz + 3.6, 1.4, 'snowball', (pl) => { if (fly >= 0) return; pl.pose = 'toss'; pl.poseT = 0; pl.poseDur = 0.7; pl.faceTo(tx, tz); from.set(pl.x, gy(pl.x, pl.z) + 1.0, pl.z); setTimeout(() => { fly = 0; Sound.poof(0.3); }, 180); }, { py: 2.0, at: V3(tx, 0, tz) });
+    // a little pile of ready-made snowballs
+    for (let i = 0; i < 6; i++) part(root, new THREE.SphereGeometry(0.12, 8, 6), '#f4f6ff', tx + 1.2 + (i % 3) * 0.2, gy(tx + 1.2, tz + 3.6) + 0.1 + (i > 2 ? 0.16 : 0), tz + 3.6 + (i > 2 ? 0 : 0.1) - (i % 3) * 0.05, 1, 1, 1, 0.006);
+  }
+
+  // =========================================== 11. icicle chimes on the far bank
+  {
+    const cx = -57.6, cz = -14.0, y = gy(cx, cz);
+    for (const s2 of [-1, 1]) part(root, new THREE.CylinderGeometry(0.06, 0.07, 2.2, 6), '#5a3a28', cx, y + 1.1, cz + s2 * 1.4, 1, 1, 1, 0.008);
+    part(root, new THREE.BoxGeometry(0.14, 0.14, 3.1), '#5a3a28', cx, y + 2.2, cz, 1, 1, 1, 0.008);
+    part(root, new THREE.BoxGeometry(0.3, 0.12, 3.2), '#f4f6ff', cx, y + 2.33, cz, 1, 1, 1, 0);
+    const notes = [72, 74, 76, 79, 81, 84, 86, 88], ice = [];
+    notes.forEach((n, i) => {
+      const g = new THREE.Group(); g.position.set(cx, y + 2.15, cz - 1.15 + i * 0.33); root.add(g);
+      const len = 1.1 - i * 0.08;
+      const m = new THREE.Mesh(new THREE.ConeGeometry(0.06, len, 6), new THREE.MeshLambertMaterial({ color: '#cfe4ff', emissive: '#203048' })); m.rotation.x = Math.PI; m.position.y = -len / 2; g.add(m);
+      ice.push({ g, m, n, sw: 0 });
+    });
+    circ(cx, cz - 1.4, 0.25); circ(cx, cz + 1.4, 0.25); W.boxes.push({ x0: cx - 0.2, x1: cx + 0.2, z0: cz - 1.4, z1: cz + 1.4 });
+    let play = -1;
+    upd((t, dt) => {
+      for (const c of ice) { c.sw = Math.max(0, c.sw - dt); c.g.rotation.x = Math.sin(c.sw * 18) * c.sw * 0.3 + Math.sin(t * 0.9 + c.n) * 0.02; c.m.material.emissive.setRGB(0.12 + c.sw * 0.6, 0.19 + c.sw * 0.55, 0.28 + c.sw * 0.4); }
+      if (play < 0) return; const prev = play; play += dt;
+      ice.forEach((c, i) => { const at = i * 0.16 + (i > 3 ? 0.05 : 0); if (play >= at && prev < at) { c.sw = 1; Sound.chime(440 * Math.pow(2, (c.n - 69) / 12), 0.07); G.glow.emit({ x: cx, y: y + 1.5 - i * 0.02, z: c.g.position.z, vy: 0.4, life: 1, size: 0.07, col: [0.75, 0.88, 1] }); } });
+      if (play > 2) play = -1;
+    });
+    act(cx + 1.3, cz, 1.4, 'note', (pl) => { if (play >= 0) return; play = 0; pl.pose = 'push'; pl.poseT = 0; pl.poseDur = 1.2; pl.faceTo(cx, cz); }, { py: 2.6, at: V3(cx, 0, cz) });
+  }
   void westRabbits;
 }
 
 function approach(a, b, rate, dt) { return a + (b - a) * Math.min(1, rate * dt * 4); }
+function lerp(a, b, k) { return a + (b - a) * k; }

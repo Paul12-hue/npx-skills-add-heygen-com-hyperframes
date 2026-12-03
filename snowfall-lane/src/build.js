@@ -46,6 +46,12 @@ function vnoise(x, y, z) {
     l(l(hash3(ix, iy, iz + 1), hash3(ix + 1, iy, iz + 1), fx), l(hash3(ix, iy + 1, iz + 1), hash3(ix + 1, iy + 1, iz + 1), fx), fy), fz) - 0.5;
 }
 // hand-built wobble: displace vertices by smooth noise (in world space after transform)
+// after a wobble, press one face flat again so windows and doors painted onto it never sink into the wall
+export function flatFace(geo, axis, v, tol = 0.15) {
+  const p = geo.attributes.position, get = { x: 'getX', y: 'getY', z: 'getZ' }[axis], set = { x: 'setX', y: 'setY', z: 'setZ' }[axis];
+  for (let i = 0; i < p.count; i++) if (Math.abs(p[get](i) - v) < tol) p[set](i, v);
+  geo.computeVertexNormals(); return geo;
+}
 export function wobble(geo, amp = 0.05, freq = 0.8, seed = 0) {
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) {

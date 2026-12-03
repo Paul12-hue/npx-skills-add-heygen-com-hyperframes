@@ -5,7 +5,7 @@ import { T } from './tex.js';
 import { buildTown } from './town.js';
 import { buildQuests } from './quests.js';
 import { buildLife } from './life.js';
-import { COL, MAT, Batch, boxG, tr, wobble, boxMap, snowCap, icicles, drift, fir, bareTree, lampPost, fence, barrel, crate, bench, halo, pool, Fire, V3, toon } from './build.js';
+import { COL, flatFace, MAT, Batch, boxG, tr, wobble, boxMap, snowCap, icicles, drift, fir, bareTree, lampPost, fence, barrel, crate, bench, halo, pool, Fire, V3, toon } from './build.js';
 import { part, bird, owl } from './chars.js';
 
 export const K = 1 / 36;
@@ -151,11 +151,11 @@ export function buildVillage(scene, G) {
     const faceZ = (y) => (b.jetty ? (y > h * 0.5 ? FZ + 0.2 : FZ - 0.15) : FZ);
     // walls
     if (b.jetty) {
-      let g = boxG(w - 0.3, h * 0.5, D - 0.3, 1.2); tr(g, cx, h * 0.25, zc); wobble(g, 0.05, 0.6, b.seed); B.add(wm, g, { map: 3 });
-      g = boxG(w + 0.2, h * 0.5, D + 0.4, 1.2); tr(g, cx, h * 0.75, zc + 0.0); wobble(g, 0.06, 0.6, b.seed + 1); B.add(wm, g, { map: 3 });
+      let g = boxG(w - 0.3, h * 0.5, D - 0.3, 1.2); tr(g, cx, h * 0.25, zc); wobble(g, 0.05, 0.6, b.seed); flatFace(g, 'z', FZ - 0.15); B.add(wm, g, { map: 3 });
+      g = boxG(w + 0.2, h * 0.5, D + 0.4, 1.2); tr(g, cx, h * 0.75, zc + 0.0); wobble(g, 0.06, 0.6, b.seed + 1); flatFace(g, 'z', FZ + 0.2); B.add(wm, g, { map: 3 });
       for (let x = x0; x < x0 + w; x += 0.5) { const e = boxG(0.2, 0.2, 0.3); tr(e, x + 0.1, h * 0.5 - 0.05, FZ + 0.1); B.add(dark, e); }
       snowCap(B, cx, h * 0.5 + 0.03, FZ + 0.3, w + 0.2, 0.25, 0.1, b.seed + 2); icicles(B, x0, x0 + w, h * 0.5, FZ + 0.4, b.seed);
-    } else { const g = boxG(w, h, D, 1.2); tr(g, cx, h / 2, zc); wobble(g, 0.05, 0.6, b.seed); B.add(wm, g, { map: 3 }); }
+    } else { const g = boxG(w, h, D, 1.2); tr(g, cx, h / 2, zc); wobble(g, 0.05, 0.6, b.seed); flatFace(g, 'z', FZ); B.add(wm, g, { map: 3 }); }
     // plinth darkened by wet snow and quoins on stone / brick corners
     { const g = boxG(w + 0.06, 0.4, 0.1); tr(g, cx, 0.2, faceZ(0) + 0.03); B.add(MAT.lam(T.stone('#6a6680', 7)), g, { map: 2 }); }
     if (b.mat === 'stone' || b.mat === 'brick') for (let y = 0.5, i = 0; y < h - 0.3; y += 0.5, i++) for (const xx of [x0 + 0.2, x0 + w - 0.2]) { const g = boxG(i % 2 ? 0.45 : 0.32, 0.42, 0.08); tr(g, xx, y, FZ + 0.04); wobble(g, 0.02, 3, y + xx); B.add(MAT.col(shade(b.wall, 0.15)), g); }
@@ -347,13 +347,12 @@ export function buildVillage(scene, G) {
     const surround = arch ? archShape(dw + 0.3, dh + 0.15) : (() => { const s = new THREE.Shape(); s.moveTo(-dw / 2 - 0.15, 0); s.lineTo(dw / 2 + 0.15, 0); s.lineTo(dw / 2 + 0.15, dh + 0.15); s.lineTo(-dw / 2 - 0.15, dh + 0.15); s.lineTo(-dw / 2 - 0.15, 0); return s; })();
     surround.holes.push(new THREE.Path(shape.getPoints(10)));
     let g = new THREE.ExtrudeGeometry(surround, { depth: 0.2, bevelEnabled: false, curveSegments: 10 }); tr(g, dcx, 0, fz - 0.04); B.add(MAT.col(d.style === 'church' ? '#7c7a96' : '#e2d6c2'), g);
-    { const bk = new THREE.ShapeGeometry(shape, 10); tr(bk, dcx, 0, fz - 0.05); B.add(MAT.col('#1a1418'), bk); }
-    const leafMat = MAT.lam(T.planks(d.col, 21 + b.seed));
+        const leafMat = MAT.lam(T.planks(d.col, 21 + b.seed));
     const leafGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false, curveSegments: 10 }); boxMap(leafGeo, 1.2);
     if (d.opens) {
       // hinged leaf + warm room behind it, used when the family peeks out
-      const back = new THREE.Mesh(new THREE.PlaneGeometry(dw, dh), MAT.glow('#ffcf7a')); back.position.set(dcx, dh / 2, fz - 0.045); root.add(back);
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ map: T.sil('face'), transparent: true, depthWrite: false })); face.position.set(dcx + dw * 0.25, 0.75, fz - 0.04); root.add(face);
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(dw, dh), MAT.glow('#ffcf7a')); back.position.set(dcx, dh / 2, fz + 0.006); root.add(back);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ map: T.sil('face'), transparent: true, depthWrite: false })); face.position.set(dcx + dw * 0.25, 0.75, fz + 0.012); root.add(face);
       const pivot = new THREE.Group(); pivot.position.set(dcx - dw / 2, 0, fz - 0.03); root.add(pivot);
       const leaf = new THREE.Mesh(leafGeo, leafMat); leaf.geometry.translate(dw / 2, 0, 0); pivot.add(leaf);
       const st = { open: 0, target: 0, light: addLight(V3(dcx, 1, fz + 1.2), '#ffbe6a', 0, 6) };
@@ -639,7 +638,7 @@ export function buildVillage(scene, G) {
     drift(B, cx, cz + 0.5, 4.8, 0.55, 2.6, 7);
     W.boxes.push({ x0: cx - 1.9, x1: cx + 2.2, z0: cz - 0.9, z1: cz + 0.95 });
     const vx = 56.2, vz = 0.5; bench(B, vx, vz, -Math.PI / 2, 5); circ(vx, vz - 0.7, 0.4); circ(vx, vz + 0.7, 0.4);
-    act(vx - 0.9, vz, 1.3, 'sit', (pl) => { pl.pose = 'sit'; pl.poseT = 0; pl.x = vx - 0.05; pl.z = vz; pl.yaw = Math.PI / 2; pl.view = { yaw: -Math.PI / 2 + 0.25, dist: 6, h: 2.6 }; }, { py: 1.6 });
+    act(vx - 0.9, vz, 1.3, 'sit', () => { G.sitAt(vx - 0.05, vz, -Math.PI / 2, 0.45, { yaw: -Math.PI / 2 + 0.25, dist: 6, h: 2.6 }); }, { py: 1.6, when: () => !G.player.seat });
   }
   // owl on the bare tree at the village edge
   {
