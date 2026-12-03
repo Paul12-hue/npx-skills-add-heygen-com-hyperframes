@@ -60,7 +60,13 @@ export function buildOutskirts({ W, G, root, addLight, act, circ, groundY }) {
   }
   const blocksView = (x, z, h) => {
     for (const [c, l] of sight) {
-      const dx = l[0] - c[0], dz = l[2] - c[2], L2 = dx * dx + dz * dz || 1;
+      const dx = l[0] - c[0], dz = l[2] - c[2], L2 = dx * dx + dz * dz || 1, L = Math.sqrt(L2);
+      // anything in the camera's field of view that reaches up towards the middle of the picture
+      const along = ((x - c[0]) * dx + (z - c[2]) * dz) / L, side = Math.abs((x - c[0]) * dz - (z - c[2]) * dx) / L;
+      if (along > 0 && along < Math.min(L, 80) && side < along * 1.0 + 3) {
+        const yLine = c[1] + (l[1] - c[1]) * (along / L);
+        if (farY(x, z) + h > yLine - 6) return true;
+      }
       const u = Math.max(0, Math.min(1, ((x - c[0]) * dx + (z - c[2]) * dz) / L2));
       const px = c[0] + dx * u, pz = c[2] + dz * u;
       if (Math.hypot(x - px, z - pz) > 6 + u * 4) continue;
