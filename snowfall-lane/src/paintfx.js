@@ -149,14 +149,6 @@ void main(){
   vec2 q = vUv - 0.5;
   col *= 1.0 - dot(q * vec2(1.05, 1.35), q * vec2(1.05, 1.35)) * 0.9;
   col = mix(col, vec3(0.03, 0.02, 0.03), fade);
-  // ragged edge of the painting, with the bare sheet around it
-  vec2 ed = min(vUv, 1.0 - vUv) * res / radius;
-  float edge = min(ed.x, ed.y);
-  float rag = texture2D(tNoise, vec2(vUv.x * 3.0 + vUv.y * 2.0, vUv.y * 3.0 - vUv.x) ).r * 22.0 + texture2D(tNoise, vUv * 19.0).g * 8.0;
-  float margin = 1.0 - smoothstep(6.0 + rag, 10.0 + rag, edge);
-  vec3 sheet = paperCol * (0.82 + paper * 0.2) * vec3(1.0, 0.98, 0.94);
-  col = mix(col, sheet, margin);
-  col = mix(col, col * 0.75, (1.0 - smoothstep(10.0 + rag, 16.0 + rag, edge)) * (1.0 - margin) * 0.6); // pigment pooled at the brush's edge
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`;
