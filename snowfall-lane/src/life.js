@@ -363,7 +363,7 @@ export function buildLife({ W, G, root, addLight, act, circ, walkY }) {
 
   // =========================================== 10. a snowball target in the east field
   {
-    const tx = 46.5, tz = -21.5, y = gy(tx, tz);
+    const tx = 48.5, tz = -15.4, y = gy(tx, tz); // open snow between the houses, clear of every wall
     const board = new THREE.Group(); board.position.set(tx, y + 1.3, tz); root.add(board);
     for (const s2 of [-1, 1]) part(root, new THREE.CylinderGeometry(0.05, 0.06, 1.4, 6), '#5a3a28', tx + s2 * 0.5, y + 0.7, tz - 0.05, 1, 1, 1, 0.006);
     const rings = ['#f2ead8', '#c8402f', '#f2ead8', '#c8402f'].map((c, i) => { const m = part(board, new THREE.CylinderGeometry(0.62 - i * 0.15, 0.62 - i * 0.15, 0.05 + i * 0.01, 20), c, 0, 0, 0, 1, 1, 1, i ? 0 : 0.012); m.rotation.x = Math.PI / 2; return m; });

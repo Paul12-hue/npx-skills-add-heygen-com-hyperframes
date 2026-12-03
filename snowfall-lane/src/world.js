@@ -124,16 +124,24 @@ export function buildVillage(scene, G) {
     T.ice().repeat.set(1, 20);
     const s = new THREE.Shape(); const bw = 8.6;
     const ex = 1.6; // the deck runs out in a gentle slope that sinks into the bank, so no raw stone edge is left standing
-    s.moveTo(-bw / 2 - ex, -1.8); s.lineTo(-2.4, -1.8); s.lineTo(-2.4, -0.9); s.absarc(0, -0.9, 2.4, Math.PI, 0, true); s.lineTo(2.4, -1.8); s.lineTo(bw / 2 + ex, -1.8); s.lineTo(bw / 2 + ex, -0.7); s.lineTo(bw / 2, 0.1); s.lineTo(-bw / 2, 0.1); s.lineTo(-bw / 2 - ex, -0.7); s.lineTo(-bw / 2 - ex, -1.8);
+    s.moveTo(-bw / 2 - ex, -1.8); s.lineTo(-2.4, -1.8); s.lineTo(-2.4, -0.9); s.absellipse(0, -0.9, 2.4, 0.75, Math.PI, 0, true); // a flat arch: its crown stays under the deck, not through it s.lineTo(2.4, -1.8); s.lineTo(bw / 2 + ex, -1.8); s.lineTo(bw / 2 + ex, -0.7); s.lineTo(bw / 2, 0.1); s.lineTo(-bw / 2, 0.1); s.lineTo(-bw / 2 - ex, -0.7); s.lineTo(-bw / 2 - ex, -1.8);
     const g = new THREE.ExtrudeGeometry(s, { depth: 10.8, bevelEnabled: false, curveSegments: 14 }); tr(g, STREAM_X, 0, -5); wobble(g, 0.05, 1, 3);
     B.add(MAT.lam(T.stone('#9c9ab4', 2)), g, { map: 2 });
+    // low parapets in light stone with a capping course and a pillar at each end, so they read as walls, not dark slabs
+    const pStone = MAT.lam(T.stone('#c4bfd6', 2));
     for (const z of [-4.95, 5.65]) {
-      const pg = boxG(bw, 0.7, 0.35, 2); tr(pg, STREAM_X, 0.45, z); wobble(pg, 0.04, 2, z); B.add(MAT.lam(T.stone('#9c9ab4', 2)), pg, { map: 2 });
-      snowCap(B, STREAM_X, 0.8, z, bw, 0.4, 0.18, 70 + z); icicles(B, STREAM_X - bw / 2, STREAM_X + bw / 2, 0.72, z + 0.2, 9, 1.5);
+      const pg = boxG(bw, 0.7, 0.35, 2); tr(pg, STREAM_X, 0.45, z); wobble(pg, 0.03, 2, z); B.add(pStone, pg, { map: 2 });
+      const cap = boxG(bw + 0.1, 0.12, 0.5); tr(cap, STREAM_X, 0.86, z); B.add(MAT.col('#d8d4e6'), cap);
+      snowCap(B, STREAM_X, 0.93, z, bw - 0.6, 0.42, 0.14, 70 + z); icicles(B, STREAM_X - bw / 2 + 0.4, STREAM_X + bw / 2 - 0.4, 0.8, z + (z > 0 ? 0.26 : -0.26), 9, 1.2);
+      for (const sx of [-1, 1]) {
+        const px = STREAM_X + sx * (bw / 2 - 0.05);
+        const pil = boxG(0.6, 1.25, 0.6, 2); tr(pil, px, 0.62, z); wobble(pil, 0.02, 2, px + z); B.add(pStone, pil, { map: 2 });
+        const pc = boxG(0.72, 0.12, 0.72); tr(pc, px, 1.3, z); B.add(MAT.col('#d8d4e6'), pc);
+        snowCap(B, px, 1.37, z, 0.6, 0.6, 0.16, 80 + px + z);
+      }
     }
     icicles(B, STREAM_X - 2.3, STREAM_X + 2.3, -0.9, 5.85, 4, 1.4);
-    for (const sx of [-1, 1]) for (const z of [-4.2, 5.0]) drift(B, STREAM_X + sx * (bw / 2 + 0.3), z, 1.6, 0.45, 1.4, 90 + sx * 3 + z);
-    W.boxes.push({ x0: STREAM_X - bw / 2, x1: STREAM_X + bw / 2, z0: 5.4, z1: 6.5 }, { x0: STREAM_X - bw / 2, x1: STREAM_X + bw / 2, z0: -5.6, z1: -4.6 });
+    W.boxes.push({ x0: STREAM_X - bw / 2 - 0.4, x1: STREAM_X + bw / 2 + 0.4, z0: 5.3, z1: 6.5 }, { x0: STREAM_X - bw / 2 - 0.4, x1: STREAM_X + bw / 2 + 0.4, z0: -5.6, z1: -4.6 });
     // a forgotten little skate on the ice
     const sk = new THREE.Group(); part(sk, new THREE.BoxGeometry(0.3, 0.12, 0.1), '#8a3a3a'); part(sk, new THREE.BoxGeometry(0.4, 0.02, 0.03), '#d0d4e0', 0, -0.07, 0); sk.position.set(STREAM_X + 0.6, -1.3, 9); sk.rotation.y = 0.7; root.add(sk);
   }
