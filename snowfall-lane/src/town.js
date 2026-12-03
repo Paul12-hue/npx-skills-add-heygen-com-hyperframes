@@ -62,11 +62,14 @@ export function buildTown(B, root, W, G, addLight, act, circ) {
       if (f === 0 && c === doorCol) {
         const dw = 0.95, dh = 2.05;
         (W.townDoors ||= []).push({ pos: P(x, 0, 1.0), inner: P(x, 0, 0.25), yaw: ry });
-        g = boxG(dw + 0.3, dh + 0.15, 0.06); tr(g, x, (dh + 0.15) / 2, 0.03); B.add(frame, g);
-        g = boxG(dw, dh, 0.08); tr(g, x, dh / 2, 0.08); B.add(doorMats[seed % doorMats.length], g, { map: 1.2 });
+        // a deep frame with the leaf set back inside it, so the door sits in the wall
+        for (const sx of [-1, 1]) { g = boxG(0.15, dh + 0.15, 0.2); tr(g, x + sx * (dw / 2 + 0.075), (dh + 0.15) / 2, 0.06); B.add(frame, g); }
+        g = boxG(dw + 0.3, 0.15, 0.2); tr(g, x, dh + 0.075, 0.06); B.add(frame, g);
+        g = new THREE.PlaneGeometry(dw, dh); tr(g, x, dh / 2, -0.02); B.add(MAT.col('#1a1418'), g);
+        g = boxG(dw, dh, 0.06); tr(g, x, dh / 2, 0.0); B.add(doorMats[seed % doorMats.length], g, { map: 1.2 });
         g = boxG(dw + 0.6, 0.18, 0.6); tr(g, x, 0.09, 0.35); B.add(MAT.lam(T.stone('#8a88a4', 4)), g, { map: 1.5 });
         snowCap(B, x, dh + 0.15, 0.08, dw + 0.35, 0.15, 0.09, seed);
-        if (rr() < 0.7) { g = new THREE.TorusGeometry(0.2, 0.07, 6, 16); tr(g, x, dh - 0.45, 0.17); B.add(MAT.lam(T.needles('#2f6a3e', 5)), g, { map: 0.3 }); for (let k = 0; k < 7; k++) bulbs.add(P(x + Math.cos(k * 0.9) * 0.2, dh - 0.45 + Math.sin(k * 0.9) * 0.2, 0.28), k % 2 ? '#ff5a4a' : WARM, 0.18); }
+        if (rr() < 0.7) { g = new THREE.TorusGeometry(0.2, 0.07, 6, 16); tr(g, x, dh - 0.45, 0.1); B.add(MAT.lam(T.needles('#2f6a3e', 5)), g, { map: 0.3 }); for (let k = 0; k < 7; k++) bulbs.add(P(x + Math.cos(k * 0.9) * 0.2, dh - 0.45 + Math.sin(k * 0.9) * 0.2, 0.19), k % 2 ? '#ff5a4a' : WARM, 0.18); }
         if (rr() < 0.5) { g = boxG(0.2, 0.3, 0.2); tr(g, x + dw / 2 + 0.3, dh * 0.75, 0.3); B.add(MAT.glow('#ffe2a0'), g); }
         g = new THREE.PlaneGeometry(2.2, 1.8); tr(g, x, 0.03, 1.0, -Math.PI / 2); B.add(MAT.pool('#ffa850'), g);
         continue;
@@ -98,7 +101,8 @@ export function buildTown(B, root, W, G, addLight, act, circ) {
       g = boxG(0.05, 0.05, 0.9); tr(g, 0.4, 3.1, 0.45); B.add(MAT.col('#251d2a'), g);
       g = boxG(0.05, 0.5, 0.65); tr(g, 0.4, 2.75, 0.75); B.add(MAT.lam(T.sign(['pretzel', 'horse', 'book', 'clock'][seed % 4])), g);
       // door beside the window
-      g = boxG(0.9, 2.0, 0.08); tr(g, w - 0.6, 1.0, 0.08); B.add(doorMats[(seed + 2) % doorMats.length], g, { map: 1.2 });
+      for (const sx of [-1, 1]) { g = boxG(0.12, 2.1, 0.2); tr(g, w - 0.6 + sx * 0.51, 1.05, 0.06); B.add(frame, g); } g = boxG(1.14, 0.12, 0.2); tr(g, w - 0.6, 2.06, 0.06); B.add(frame, g);
+      g = boxG(0.9, 2.0, 0.06); tr(g, w - 0.6, 1.0, 0.0); B.add(doorMats[(seed + 2) % doorMats.length], g, { map: 1.2 });
     }
     // chimney
     if (rr() < 0.8) {

@@ -122,7 +122,12 @@ export function drift(B, x, z, w, h, d, seed = 1) {
 }
 
 // ---------------------------------------------------------------- props
+// props register their own footprint while the village is being built
+export const COL = { circ: null, box: null };
+const colC = (x, z, r) => { if (COL.circ) COL.circ(x, z, r); };
+const colB = (x0, z0, x1, z1) => { if (COL.box) COL.box(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)); };
 export function fir(B, x, z, h, seed = 1, opt = {}) {
+  colC(x, z, h * 0.3);
   const r = rng(seed);
   const needle = MAT.lam(T.needles(opt.col || '#2c4a40', 3), '#ffffff');
   const trunk = new THREE.CylinderGeometry(h * 0.03, h * 0.045, h * 0.18, 6); tr(trunk, x, h * 0.09, z);
@@ -141,6 +146,7 @@ export function fir(B, x, z, h, seed = 1, opt = {}) {
   if (opt.snow !== false) drift(B, x, z, h * 0.5, 0.12, h * 0.5, seed + 99);
 }
 export function bareTree(B, x, z, h, seed = 1) {
+  colC(x, z, 0.3);
   const r = rng(seed), bark = MAT.lam(T.bark(), '#9a8a8a');
   const branch = (p, dir, len, rad, depth) => {
     const end = p.clone().addScaledVector(dir, len);
@@ -164,6 +170,7 @@ export function bareTree(B, x, z, h, seed = 1) {
   drift(B, x, z, 1.2, 0.15, 1.2, seed);
 }
 export function lampPost(B, x, z, h = 3.6) {
+  colC(x, z, 0.25);
   const iron = MAT.col('#2a2634');
   let g = new THREE.CylinderGeometry(0.06, 0.09, h, 8); tr(g, x, h / 2, z); B.add(iron, g);
   g = new THREE.CylinderGeometry(0.16, 0.2, 0.4, 8); tr(g, x, 0.2, z); B.add(iron, g);
@@ -176,6 +183,7 @@ export function lampPost(B, x, z, h = 3.6) {
   return V3(x, h + 0.2, z);
 }
 export function fence(B, x0, x1, z, seed = 1, broken = -1) {
+  colB(x0 - 0.12, z - 0.12, x1 + 0.12, z + 0.16);
   const r = rng(seed), wood = MAT.lam(T.wood('#6a554c', 5), '#ffffff');
   let i = 0;
   for (let x = x0; x <= x1 + 0.01; x += 1.4, i++) {
@@ -189,6 +197,7 @@ export function fence(B, x0, x1, z, seed = 1, broken = -1) {
   }
 }
 export function barrel(B, x, z, seed = 1) {
+  colC(x, z, 0.44);
   const g = new THREE.CylinderGeometry(0.36, 0.36, 0.9, 12, 3); const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const y = p.getY(i); const k = 1 + 0.12 * (1 - (y / 0.45) ** 2); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
   g.computeVertexNormals(); tr(g, x, 0.45, z); B.add(MAT.lam(T.planks('#6b4a34', 9), '#ffffff'), g, { map: 1 });
@@ -196,10 +205,12 @@ export function barrel(B, x, z, seed = 1) {
   snowCap(B, x, 0.9, z, 0.72, 0.72, 0.14, seed);
 }
 export function crate(B, x, y, z, s, seed = 1) {
+  if (y < 1) colC(x, z, s * 0.7);
   const g = boxG(s, s, s, 2); tr(g, x, y + s / 2, z, 0, (seed % 7) * 0.2, 0); wobble(g, 0.02, 2, seed); B.add(MAT.lam(T.planks('#7a5d40', 10, false), '#ffffff'), g, { map: 1 });
   snowCap(B, x, y + s, z, s, s, 0.12, seed);
 }
 export function bench(B, x, z, ry = 0, seed = 1) {
+  { const c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry)), hx = 1.15 * c + 0.32 * sn, hz = 1.15 * sn + 0.32 * c; colB(x - hx, z - hz, x + hx, z + hz); }
   const wood = MAT.lam(T.wood('#6a4a34', 11), '#ffffff'), iron = MAT.col('#2a2430');
   const grp = [];
   const add = (mat, g, ...t) => { tr(g, ...t); g.rotateY(ry); g.translate(x, 0, z); B.add(mat, g, { map: 1 }); };

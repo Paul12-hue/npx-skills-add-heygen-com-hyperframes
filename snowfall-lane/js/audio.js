@@ -344,6 +344,8 @@ const Sound = {
     if (!this.ready) return; const t = this.ctx.currentTime;
     for (let i = 0; i < 5; i++) this._noiseHit(t + i * 0.16 + Math.random() * 0.04, { f: 1500 + Math.random() * 800, q: 1.5, dur: 0.05, vol: 0.07 });
   },
+  pianoNote(n) { if (!this.ready) return; this._inst('piano', this.ctx.currentTime, 440 * Math.pow(2, (n - 69) / 12), 0.5, this.sfx, 0); },
+  cuckoo() { if (!this.ready) return; const t = this.ctx.currentTime; for (let i = 0; i < 3; i++) { this._tone(t + i * 0.55, { f: 784, dur: 0.18, vol: 0.12, verb: 0.3 }); this._tone(t + i * 0.55 + 0.2, { f: 622, dur: 0.3, vol: 0.12, verb: 0.3 }); } },
   wish() { // a pebble's wish: a soft harp glissando up
     if (!this.ready) return; const t = this.ctx.currentTime;
     [67, 71, 74, 79, 83, 86, 91].forEach((n, i) => this._tone(t + i * 0.08, { f: 440 * Math.pow(2, (n - 69) / 12), dur: 1.4, vol: 0.04, type: 'triangle', verb: 0.6 }));
@@ -413,6 +415,8 @@ const Sound = {
     else if (kind === 'reed') { V({ type: 'square', lp: 1500, vol: 0.022, att: 0.03, dur: d * 0.92, sus: true, vib: 9 }); V({ vol: 0.02, att: 0.03, dur: d * 0.92, sus: true }); }
     else if (kind === 'flute') { V({ vol: 0.05, att: 0.07, dur: d * 0.95, sus: true, vib: 12 }); V({ type: 'triangle', f: f * 2, vol: 0.005, att: 0.07, dur: d * 0.9, sus: true }); }
     else if (kind === 'glock') { V({ f: f * 2, vol: 0.045, dur: 0.55 }); V({ f: f * 2 * 2.76, vol: 0.01, dur: 0.15 }); }
+    else if (kind === 'organ') { V({ type: 'square', lp: 1100, vol: 0.02, att: 0.05, dur: d * 0.97, sus: true }); V({ f: f * 2, vol: 0.012, att: 0.05, dur: d * 0.97, sus: true }); V({ f: f / 2, vol: 0.015, att: 0.05, dur: d * 0.97, sus: true }); }
+    else if (kind === 'piano') { V({ type: 'triangle', lp: 2400, vol: 0.06, dur: Math.max(0.6, d * 1.4) }); V({ f: f * 2, vol: 0.012, dur: 0.4 }); }
     else if (kind === 'harp') { V({ type: 'triangle', lp: 2600, vol: 0.03, dur: 1.3 }); }
     else if (kind === 'pad') { V({ type: 'triangle', lp: 800, vol: 0.03, att: 0.4, dur: d, sus: true }); }
     else if (kind === 'bass') { V({ type: 'triangle', lp: 700, vol: 0.075, dur: 0.45 }); }
@@ -428,11 +432,11 @@ const Sound = {
       this._musicT = now + 0.7;
     }
     const S = this._song, B = S.beat, t0 = this._musicT, bi = this._bar % S.bars, bus = this._bus;
-    const chord = CH[S.ch[bi]], b0 = bi * S.bar, b1 = b0 + S.bar;
+    const chord = CH[S.ch[bi % S.ch.length]], b0 = bi * S.bar, b1 = b0 + S.bar;
     const mf = (n) => 440 * Math.pow(2, (n - 69) / 12);
     const wow = (tt) => Math.sin(tt * 2.1) * 6 + Math.sin(tt * 0.37) * 5; // a worn record
     const at = (beat) => t0 + (beat + (S.swing && Math.abs((beat % 1) - 0.5) < 0.01 ? S.swing : 0)) * B;
-    const mel = { sleigh: 'celesta', lullaby: 'musicbox', oompah: 'reed', carol: 'flute', toy: 'glock' }[S.style];
+    const mel = { sleigh: 'celesta', lullaby: 'musicbox', oompah: 'reed', carol: 'flute', toy: 'glock', march: 'reed', organ: 'organ', swing: 'piano', waltz: 'celesta' }[S.style];
     for (const e of S.ev) if (e.n && e.at >= b0 && e.at < b1) { const tt = at(e.at - b0); this._inst(mel, tt, mf(e.n), e.d * B, bus, wow(tt)); }
     const root = mf(chord[0]), tones = chord.slice(1).map(mf), barT = S.bar * B;
     if (S.style === 'sleigh') {
@@ -454,6 +458,20 @@ const Sound = {
       this._inst('bass', t0, root * 2, B, bus, 0); this._inst('bass', at(2), root * 3, B, bus, 0);
       for (const b of [1, 3]) tones.forEach((f) => this._inst('stab', at(b), f * 2, B, bus, 0));
       for (let b = 0.5; b < 4; b += 1) this._noiseHit(at(b), { f: 1900, q: 9, dur: 0.03, vol: 0.03, dest: bus });
+    }
+    else if (S.style === 'march') {
+      this._inst('tuba', t0, root, B, bus, 0); this._inst('tuba', at(2), root * 1.5, B, bus, 0);
+      for (const b of [1, 3]) tones.forEach((f) => this._inst('stab', at(b), f, B, bus, 0));
+      for (let b = 0; b < 4; b++) this._noiseHit(at(b + 0.5), { f: 3000, q: 1.2, dur: 0.05, vol: 0.015, dest: bus });
+    } else if (S.style === 'organ') {
+      tones.forEach((f) => this._inst('organ', t0, f, barT, bus, 0));
+      this._inst('organ', t0, root, barT, bus, 0);
+    } else if (S.style === 'swing') {
+      for (let b = 0; b < 4; b++) this._inst('bass', at(b), mf(chord[b % 2 ? 2 : 0] - (b % 2 ? 12 : 0)), B, bus, 0);
+      for (const b of [1, 3]) { tones.forEach((f) => this._inst('stab', at(b), f, B, bus, 0)); this._noiseHit(at(b), { f: 5000, q: 0.6, dur: 0.12, vol: 0.02, dest: bus }); }
+    } else if (S.style === 'waltz') {
+      this._inst('bass', t0, root, B, bus, 0);
+      for (const b of [1, 2]) tones.forEach((f) => this._inst('harp', at(b), f, B * 0.5, bus, 0));
     }
     // the crackle of an old record
     for (let i = 0; i < 4; i++) if (Math.random() < 0.7) this._noiseHit(t0 + Math.random() * barT, { f: 2500 + Math.random() * 2000, q: 0.8, dur: 0.004, vol: 0.02, dest: bus });

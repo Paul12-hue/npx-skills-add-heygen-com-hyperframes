@@ -231,6 +231,6 @@ export function villager(parent, o = {}) {
   let lantern = null;
   if (o.lantern) { lantern = new THREE.Group(); lantern.position.set(0, -0.42, 0.04); arms[1].add(lantern); part(lantern, new THREE.CylinderGeometry(0.004, 0.004, 0.12, 3), '#2a2230', 0, 0.02, 0, 1, 1, 1, 0); const gl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.13, 0.1), MAT.glow('#ffd890')); gl.position.y = -0.1; lantern.add(gl); part(lantern, C(0.08, 0.06, 4), '#2a2230', 0, -0.01, 0, 1, 1, 1, 0); }
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 16), new THREE.MeshBasicMaterial({ color: '#2a2a5a', transparent: true, opacity: 0.3, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; g.add(shadow);
-  g.scale.setScalar(s);
+  g.scale.setScalar(s); g.userData.npc = true;
   return { g, body, legs, arms, head, lantern };
 }

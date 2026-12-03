@@ -4,7 +4,8 @@ import * as THREE from '../vendor/three.module.min.js';
 import { T } from './tex.js';
 import { buildTown } from './town.js';
 import { buildQuests } from './quests.js';
-import { MAT, Batch, boxG, tr, wobble, boxMap, snowCap, icicles, drift, fir, bareTree, lampPost, fence, barrel, crate, bench, halo, pool, Fire, V3, toon } from './build.js';
+import { buildLife } from './life.js';
+import { COL, MAT, Batch, boxG, tr, wobble, boxMap, snowCap, icicles, drift, fir, bareTree, lampPost, fence, barrel, crate, bench, halo, pool, Fire, V3, toon } from './build.js';
 import { part, bird, owl } from './chars.js';
 
 export const K = 1 / 36;
@@ -89,6 +90,7 @@ export function buildVillage(scene, G) {
   const addLight = (pos, col, power = 1, dist = 7, flick = 0) => { const L = { pos, col: new THREE.Color(col), power, dist, flick }; W.lights.push(L); return L; };
   const act = (x, z, r, icon, go, o = {}) => { const a = Object.assign({ pos: V3(x, 0, z), r, icon, go, py: 2 }, o); W.acts.push(a); return a; };
   const circ = (x, z, r) => W.circles.push({ x, z, r });
+  COL.circ = circ; COL.box = (x0, z0, x1, z1) => W.boxes.push({ x0, x1, z0, z1 });
 
   // ------------------------------------------------------------------ ground
   {
@@ -173,7 +175,7 @@ export function buildVillage(scene, G) {
     buildDoor(b, x0, w, h, faceZ(0.5));
     // snow drifts banked along the base of the walls
     for (let x = x0; x < x0 + w; x += 1.2 + r()) drift(B, x + 0.5, FZ + 0.25, 1.6 + r(), 0.25 + r() * 0.2, 0.9, b.seed + x);
-    W.boxes.push({ x0: x0 - 0.25, x1: x0 + w + 0.25, z0: FZ - D - 0.4, z1: (b.jetty ? FZ + 0.35 : FZ + 0.2) });
+    W.boxes.push({ x0: x0 - 0.25, x1: x0 + w + 0.25, z0: FZ - D - 0.4, z1: (b.jetty ? FZ + 1.1 : FZ + 1.05) });
     if (b.awning) {
       const ax0 = x0 + 0.1, aw = w * 0.6, ay = h * 0.38;
       const g = boxG(aw, 0.05, 1.3); tr(g, ax0 + aw / 2, ay, FZ + 0.6, 0.42, 0, 0); B.add(MAT.lam(T.stripes('#e8dcc0', '#a83a3a')), g);
@@ -343,35 +345,37 @@ export function buildVillage(scene, G) {
     const arch = d.style === 'arch' || d.style === 'church';
     const shape = arch ? archShape(dw, dh) : (() => { const s = new THREE.Shape(); s.moveTo(-dw / 2, 0); s.lineTo(dw / 2, 0); s.lineTo(dw / 2, dh); s.lineTo(-dw / 2, dh); s.lineTo(-dw / 2, 0); return s; })();
     const surround = arch ? archShape(dw + 0.3, dh + 0.15) : (() => { const s = new THREE.Shape(); s.moveTo(-dw / 2 - 0.15, 0); s.lineTo(dw / 2 + 0.15, 0); s.lineTo(dw / 2 + 0.15, dh + 0.15); s.lineTo(-dw / 2 - 0.15, dh + 0.15); s.lineTo(-dw / 2 - 0.15, 0); return s; })();
-    let g = new THREE.ExtrudeGeometry(surround, { depth: 0.06, bevelEnabled: false, curveSegments: 10 }); tr(g, dcx, 0, fz); B.add(MAT.col(d.style === 'church' ? '#7c7a96' : '#e2d6c2'), g);
+    surround.holes.push(new THREE.Path(shape.getPoints(10)));
+    let g = new THREE.ExtrudeGeometry(surround, { depth: 0.2, bevelEnabled: false, curveSegments: 10 }); tr(g, dcx, 0, fz - 0.04); B.add(MAT.col(d.style === 'church' ? '#7c7a96' : '#e2d6c2'), g);
+    { const bk = new THREE.ShapeGeometry(shape, 10); tr(bk, dcx, 0, fz - 0.05); B.add(MAT.col('#1a1418'), bk); }
     const leafMat = MAT.lam(T.planks(d.col, 21 + b.seed));
     const leafGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false, curveSegments: 10 }); boxMap(leafGeo, 1.2);
     if (d.opens) {
       // hinged leaf + warm room behind it, used when the family peeks out
-      const back = new THREE.Mesh(new THREE.PlaneGeometry(dw, dh), MAT.glow('#ffcf7a')); back.position.set(dcx, dh / 2, fz + 0.02); root.add(back);
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ map: T.sil('face'), transparent: true, depthWrite: false })); face.position.set(dcx + dw * 0.25, 0.75, fz + 0.03); root.add(face);
-      const pivot = new THREE.Group(); pivot.position.set(dcx - dw / 2, 0, fz + 0.06); root.add(pivot);
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(dw, dh), MAT.glow('#ffcf7a')); back.position.set(dcx, dh / 2, fz - 0.045); root.add(back);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ map: T.sil('face'), transparent: true, depthWrite: false })); face.position.set(dcx + dw * 0.25, 0.75, fz - 0.04); root.add(face);
+      const pivot = new THREE.Group(); pivot.position.set(dcx - dw / 2, 0, fz - 0.03); root.add(pivot);
       const leaf = new THREE.Mesh(leafGeo, leafMat); leaf.geometry.translate(dw / 2, 0, 0); pivot.add(leaf);
       const st = { open: 0, target: 0, light: addLight(V3(dcx, 1, fz + 1.2), '#ffbe6a', 0, 6) };
       W.familyDoor = st;
       W.upd.push((t, dt) => { st.open = approach(st.open, st.target, 4, dt); pivot.rotation.y = -st.open * 1.0; st.light.power = st.open * 1.2; face.visible = st.open > 0.3; });
-    } else { tr(leafGeo, dcx, 0, fz + 0.06); B.add(leafMat, leafGeo); }
-    if (d.style === 'glass') { const gp = new THREE.Mesh(new THREE.PlaneGeometry(dw * 0.6, dh * 0.35), MAT.basic(T.windowGlass('lit', null, 31))); gp.position.set(dcx, dh * 0.72, fz + 0.15); root.add(gp); }
+    } else { tr(leafGeo, dcx, 0, fz - 0.03); B.add(leafMat, leafGeo); }
+    if (d.style === 'glass') { const gp = new THREE.Mesh(new THREE.PlaneGeometry(dw * 0.6, dh * 0.35), MAT.basic(T.windowGlass('lit', null, 31))); gp.position.set(dcx, dh * 0.72, fz + 0.06); root.add(gp); }
     if (d.style === 'church') {
-      for (const y of [dh * 0.4, dh * 0.75]) { const s2 = boxG(dw, 0.08, 0.04); tr(s2, dcx, y, fz + 0.16); B.add(MAT.col('#1e1a24'), s2); }
-      const s2 = boxG(0.05, dh, 0.04); tr(s2, dcx, dh / 2, fz + 0.16); B.add(MAT.col('#1e1a24'), s2);
-      for (const s of [-1, 1]) { const rg = new THREE.TorusGeometry(0.12, 0.025, 5, 14); tr(rg, dcx + s * 0.25, dh * 0.55, fz + 0.18); B.add(MAT.col('#2a2430'), rg); }
-    } else { const k2 = new THREE.SphereGeometry(0.05, 8, 6); tr(k2, dcx + dw / 2 - 0.15, dh * 0.5, fz + 0.18); B.add(MAT.col('#d4b062'), k2); }
+      for (const y of [dh * 0.4, dh * 0.75]) { const s2 = boxG(dw, 0.08, 0.04); tr(s2, dcx, y, fz + 0.07); B.add(MAT.col('#1e1a24'), s2); }
+      const s2 = boxG(0.05, dh, 0.04); tr(s2, dcx, dh / 2, fz + 0.07); B.add(MAT.col('#1e1a24'), s2);
+      for (const s of [-1, 1]) { const rg = new THREE.TorusGeometry(0.12, 0.025, 5, 14); tr(rg, dcx + s * 0.25, dh * 0.55, fz + 0.09); B.add(MAT.col('#2a2430'), rg); }
+    } else { const k2 = new THREE.SphereGeometry(0.05, 8, 6); tr(k2, dcx + dw / 2 - 0.15, dh * 0.5, fz + 0.08); B.add(MAT.col('#d4b062'), k2); }
     // doorstep
     g = boxG(dw + 0.6, 0.18, 0.6); tr(g, dcx, 0.09, fz + 0.3); wobble(g, 0.03, 2, 1); B.add(MAT.lam(T.stone('#8a88a4', 4)), g, { map: 1.5 });
     if (d.mat === 'drift') drift(B, dcx, fz + 0.4, dw + 1.6, dh * 0.42, 1.8, b.seed + 5);
     if (d.wreath) {
       const wy = arch ? dh - dw * 0.45 : dh - 0.45;
-      const rg = new THREE.TorusGeometry(0.22, 0.08, 6, 18); tr(rg, dcx, wy, fz + 0.2); wobble(rg, 0.03, 8, 2); B.add(MAT.lam(T.needles('#2f6a3e', 5)), rg, { map: 0.3 });
-      const r = rng(b.seed); for (let i = 0; i < 6; i++) { const a = r() * 6.28, bb = new THREE.SphereGeometry(0.03, 6, 4); tr(bb, dcx + Math.cos(a) * 0.22, wy + Math.sin(a) * 0.22, fz + 0.28); B.add(MAT.col('#d43a3a'), bb); }
-      const bow = boxG(0.2, 0.1, 0.05); tr(bow, dcx, wy - 0.22, fz + 0.3); B.add(MAT.col('#c8302f'), bow);
+      const rg = new THREE.TorusGeometry(0.22, 0.08, 6, 18); tr(rg, dcx, wy, fz + 0.1); wobble(rg, 0.03, 8, 2); B.add(MAT.lam(T.needles('#2f6a3e', 5)), rg, { map: 0.3 });
+      const r = rng(b.seed); for (let i = 0; i < 6; i++) { const a = r() * 6.28, bb = new THREE.SphereGeometry(0.03, 6, 4); tr(bb, dcx + Math.cos(a) * 0.22, wy + Math.sin(a) * 0.22, fz + 0.17); B.add(MAT.col('#d43a3a'), bb); }
+      const bow = boxG(0.2, 0.1, 0.05); tr(bow, dcx, wy - 0.22, fz + 0.18); B.add(MAT.col('#c8302f'), bow);
     }
-    if (d.boarded) for (const [y, rz] of [[dh * 0.3, 0.3], [dh * 0.7, -0.25]]) { const pl = boxG(dw + 0.3, 0.2, 0.05); tr(pl, dcx, y, fz + 0.18, 0, 0, rz); B.add(MAT.lam(T.wood('#8a7660', 7)), pl, { map: 1 }); }
+    if (d.boarded) for (const [y, rz] of [[dh * 0.3, 0.3], [dh * 0.7, -0.25]]) { const pl = boxG(dw + 0.3, 0.2, 0.05); tr(pl, dcx, y, fz + 0.2, 0, 0, rz); B.add(MAT.lam(T.wood('#8a7660', 7)), pl, { map: 1 }); }
     arch ? snowCap(B, dcx, dh + 0.12, fz + 0.06, dw + 0.3, 0.12, 0.08, 4) : (snowCap(B, dcx, dh + 0.15, fz + 0.05, dw + 0.35, 0.15, 0.1, 4), icicles(B, dcx - dw / 2, dcx + dw / 2, dh + 0.1, fz + 0.15, 2, 1.5));
     if (d.lantern) {
       const lx = dcx + d.lantern * (dw / 2 + 0.35), ly = dh * 0.75;
@@ -458,7 +462,7 @@ export function buildVillage(scene, G) {
     let g = boxG(2.4, 0.1, 1.2); tr(g, wx + 1, 1.8, wz, 0.15); B.add(MAT.lam(T.planks('#4a3a3a', 3)), g, { map: 1 }); snowCap(B, wx + 1, 1.86, wz, 2.4, 1.2, 0.2, 9);
     g = new THREE.CylinderGeometry(0.3, 0.32, 0.5, 9); tr(g, wx + 2.7, 0.25, wz + 0.5); B.add(MAT.lam(T.wood('#6a4b38', 2)), g, { map: 0.5 }); snowCap(B, wx + 2.7, 0.5, wz + 0.5, 0.6, 0.6, 0.06, 4);
     g = new THREE.CylinderGeometry(0.025, 0.025, 0.8); tr(g, wx + 2.8, 0.8, wz + 0.5, 0, 0, -0.5); B.add(MAT.col('#5a3e2a'), g);
-    circ(wx + 1, wz + 0.2, 0.6); circ(wx + 2.7, wz + 0.5, 0.4);
+    W.boxes.push({ x0: wx, x1: wx + 2.3, z0: wz - 0.7, z1: wz + 0.35 }); circ(wx + 2.7, wz + 0.5, 0.4);
   }
   // alley clutter, flour sacks, sled
   barrel(B, X(3136), -4.4, 1501); crate(B, X(3160), 0, -4.0, 0.8, 1502); crate(B, X(3166), 0.8, -4.1, 0.55, 1503); circ(X(3136), -4.4, 0.5); circ(X(3160), -4.0, 0.6);
@@ -612,8 +616,10 @@ export function buildVillage(scene, G) {
   {
     const fx = 45.8, fz = -4.2;
     const g1 = new THREE.Group(), g2 = new THREE.Group(); dyn.add(g1); g1.add(g2);
+    const keep = COL.circ; COL.circ = null;
     const tb = new Batch(); fir(tb, 0, 0, 3.8, 5151, { col: '#284440', snow: false }); tb.build(g1);
     const sb = new Batch(); fir(sb, 0, 0, 3.8, 5151, { col: '#284440' });
+    COL.circ = keep; circ(fx, fz, 1.0);
     // keep only the snow part of the second build
     sb.groups.forEach((v, k) => { if (k !== MAT.snow()) sb.groups.delete(k); }); sb.build(g2);
     g1.position.set(fx, 0, fz);
@@ -658,7 +664,31 @@ export function buildVillage(scene, G) {
 
   W.boxes.push({ x0: STREAM_X - 3.3, x1: STREAM_X + 3.3, z0: -80, z1: -5.0 }, { x0: STREAM_X - 3.3, x1: STREAM_X + 3.3, z0: 6.0, z1: 80 });
   buildTown(B, root, W, G, addLight, act, circ);
+  // ---- the north street's doors you can step through (each with a hanging sign and a warm lamp)
+  {
+    const td = W.townDoors || [], used = [];
+    const pickN = (x, z) => { let b = null, bd = 1e9; for (const d of td) { if (used.includes(d)) continue; const dd = Math.hypot(d.pos.x - x, d.pos.z - z); if (dd < bd) { bd = dd; b = d; } } if (b) used.push(b); return b; };
+    for (const [kind, x, z, col] of [['post', -30, -25, '#c8402f'], ['music', 20, -25, '#7a3a8a'], ['candles', -12, -35, '#d89030'], ['parlor', 32, -35, '#c87a8a']]) {
+      const d = pickN(x, z); if (!d) continue;
+      d.enter = kind; const id = 'n_' + kind, fx = Math.sin(d.yaw), fz = Math.cos(d.yaw);
+      W.doors[id] = { x: d.pos.x, z: d.pos.z, out: { x: d.pos.x + fx * 0.5, z: d.pos.z + fz * 0.5, yaw: d.yaw } };
+      act(d.pos.x, d.pos.z, 1.3, 'door', () => G.enter(kind, id), { py: 2.6 });
+      // sign on a little bracket beside the door
+      const sx = d.pos.x + Math.cos(d.yaw) * 0.95, sz = d.pos.z - Math.sin(d.yaw) * 0.95 - fz * 0.3, sg = new THREE.Group(); sg.position.set(sx, 2.75, sz); sg.rotation.y = d.yaw; root.add(sg);
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128; const cx = cv.getContext('2d');
+      cx.fillStyle = col; cx.beginPath(); cx.arc(64, 64, 62, 0, 7); cx.fill(); cx.lineWidth = 6; cx.strokeStyle = '#f2d890'; cx.stroke();
+      drawIcon(cx, { post: 'letter', music: 'note', candles: 'candle', parlor: 'heart' }[kind], 64, 64, 3.8);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      const plate = new THREE.Mesh(new THREE.CircleGeometry(0.36, 24), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); plate.position.set(0, -0.4, 0); sg.add(plate);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.6), MAT.col('#2a2230')); arm.position.set(0, 0, -0.3); sg.add(arm);
+      W.upd.push((t) => { plate.rotation.y = Math.sin(t * 1.3 + x) * 0.15; });
+      halo(root, V3(d.pos.x, 2.6, d.pos.z + fz * 0.2), '#ffc070', 1.2);
+      addLight(V3(d.pos.x, 2.8, d.pos.z + fz * 1.0), '#ffbe6a', 0.55, 6, 0.15);
+    }
+  }
   buildQuests({ W, G, root, addLight, act, circ, walkY });
+  buildLife({ W, G, root, addLight, act, circ, walkY });
+  COL.circ = COL.box = null;
   B.build(root);
   W.root = root;
   return W;

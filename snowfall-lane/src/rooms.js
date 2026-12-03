@@ -3,7 +3,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { T } from './tex.js';
 import { MAT, Batch, boxG, tr, wobble, fir, halo, pool, Fire, V3, snowCap, drift, Bulbs } from './build.js';
-import { part, dog, cat, badger } from './chars.js';
+import { part, dog, cat, badger, villager } from './chars.js';
 
 export const ROOM = { x0: -5.9, x1: 5.9, z0: -2.75, z1: 3.0 };
 
@@ -264,7 +264,7 @@ const BUILD = {
       const pin = new THREE.CylinderGeometry(0.04, 0.04, 0.6, 8); tr(pin, -0.7, 1.03, -1.5, 0, 0.3, Math.PI / 2); B.add(MAT.lam(T.wood('#c8a070', 2)), pin);
       for (let i = 0; i < 4; i++) { const g = new THREE.SphereGeometry(0.07, 8, 6); tr(g, -2.3 + i * 0.12, 1.02, -1.3, 0, 0, 0, 1.2, 0.6, 1); B.add(MAT.col('#e8cfa0'), g); }
       R.box(-2.65, -0.35, -2.15, -1.05);
-      const bk = badger(R.group); bk.g.position.set(-1.5, 0, -2.6);
+      const bk = badger(R.group); bk.g.position.set(-1.5, 0, -2.6); R.circ(-1.5, -2.6, 0.4);
       let wave = 0;
       R.upd.push((t, dt) => { wave = Math.max(0, wave - dt); const k = Math.sin(t * 3.2); if (wave > 0) { bk.arms[1].rotation.x = -2.6; bk.arms[1].rotation.z = -0.3 + Math.sin(t * 12) * 0.35; bk.arms[0].rotation.x = -0.6; bk.head.rotation.x = -0.1; } else { bk.arms[0].rotation.x = -0.75 + k * 0.25; bk.arms[1].rotation.x = -0.75 - k * 0.25; bk.arms[1].rotation.z = 0; bk.head.rotation.x = 0.25 + k * 0.03; dough.scale.y = 1 - Math.abs(k) * 0.15; } bk.g.position.y = Math.abs(k) * 0.01; });
       R.act(-1.5, -0.6, 1.2, 'basket', () => { wave = 2.2; R.G.quests.baker.go(); }, { when: () => !!(R.G.quests && R.G.quests.baker && R.G.quests.baker.ready()), py: 2.2 });
@@ -547,7 +547,270 @@ export function buildRoom(kind, scene, G) {
   const R = makeR(scene); R.G = G; R.kind = kind;
   const B = new Batch();
   BUILD[kind](R, B);
-  EXTRA[kind](R, B);
+  if (EXTRA[kind]) EXTRA[kind](R, B);
   B.build(R.group);
   return R;
 }
+
+// ------------------------------------------------- the north street's rooms
+// a shopkeeper who looks up, waves and is glad to see you
+function keeper(R, x, z, o, yaw = 0, actAt = null, icon = 'wave', onWave = null) {
+  const v = villager(R.group, o); v.g.position.set(x, 0, z); v.g.rotation.y = yaw; R.circ(x, z, 0.35 * (o.scale || 1));
+  let wave = 0, hop = 0; v.busy = null;
+  R.upd.push((t, dt, pl) => {
+    const tq = Math.floor(t * 12) / 12; wave = Math.max(0, wave - dt); hop = Math.max(0, hop - dt);
+    const d = Math.hypot(pl.x - x, pl.z - z), ty = d < 4 ? Math.atan2(pl.x - x, pl.z - z) : yaw;
+    let dd = ty - v.g.rotation.y; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); v.g.rotation.y += dd * Math.min(1, dt * 3);
+    v.body.position.y = hop > 0 ? Math.abs(Math.sin(hop * 7)) * 0.2 : Math.sin(tq * 2 + x) * 0.012;
+    if (v.busy && v.busy(tq, dt)) return;
+    if (wave > 0) { v.arms[1].rotation.x = -2.6; v.arms[1].rotation.z = -0.3 + Math.sin(tq * 14) * 0.4; } else { v.arms[1].rotation.x = Math.sin(tq * 1.3) * 0.05; v.arms[1].rotation.z = 0; }
+    v.head.rotation.z = Math.sin(tq * 0.9 + x) * 0.06;
+  });
+  const p = actAt || V3(x, 0, z + 1.1);
+  R.act(p.x, p.z, 1.1, icon, () => { wave = 2.2; hop = 0.9; Sound.giggle(); R.G.love(x, 1.7 * (o.scale || 1), z, 4); if (onWave) onWave(); }, { py: 2.1 * (o.scale || 1), at: V3(x, 0, z) });
+  v.wave = () => { wave = 2.2; };
+  return v;
+}
+// things that hop when nudged (parcels, drums, kittens' toys)
+function hopper(R, objs, x, z, r, icon, sound, py = 1.3) {
+  let ht = -1; const base = objs.map((o) => o.position.y);
+  R.upd.push((t, dt) => { if (ht < 0) return; ht += dt; objs.forEach((o, k) => { const tt = ht - k * 0.12; o.position.y = base[k] + (tt > 0 && tt < 0.7 ? Math.sin(tt / 0.7 * Math.PI) * 0.45 : 0); o.rotation.z = tt > 0 && tt < 0.7 ? Math.sin(tt * 18) * 0.15 : 0; }); if (ht > 1.4) ht = -1; });
+  R.act(x, z, r, icon, () => { if (ht >= 0) return; ht = 0; sound(); }, { py, at: V3(objs[0].position.x, 0, objs[0].position.z) });
+}
+function ironStove(R, B, x, z) {
+  const iron = MAT.col('#2a2630');
+  cyl(B, iron, 0.4, 0.4, 0.9, x, 0.55, z, 14); cyl(B, iron, 0.45, 0.45, 0.06, x, 1.02, z, 14); cyl(B, iron, 0.08, 0.08, 3.6, x, 2.8, z - 0.2, 8);
+  for (const a of [0.6, 2.4, 4.0]) cyl(B, iron, 0.04, 0.04, 0.15, x + Math.cos(a) * 0.3, 0.07, z + Math.sin(a) * 0.3, 5);
+  const win = new THREE.Mesh(new THREE.CircleGeometry(0.13, 12), MAT.glow('#ff8a3a')); win.position.set(x, 0.5, z + 0.41); R.group.add(win);
+  R.light(V3(x, 0.8, z + 0.9), '#ff8a3a', 1.0, 6, 0.6); halo(R.group, V3(x, 0.5, z + 0.5), '#ff9040', 1.1); pool(R.group, x, z + 0.8, '#ff8030', 2.4);
+  R.fires.push({ x, z, level: 0.5, range: 3.5 }); R.circ(x, z, 0.6);
+}
+
+Object.assign(BUILD, {
+  // ---------------- the post office: letters to the north pole, parcels, a bell on the counter
+  post(R, B) {
+    shell(R, B, { wall: MAT.lam(T.wallpaper('#36566a', '#e8d8a0', 21)), floor: MAT.lam(T.planks('#6a4a34', 22, false)), holes: [{ x: 2.4, w: 1.6, y0: 1.0, y1: 2.7 }], trim: '#2a2024' });
+    nightWindow(R, B, 2.4, 1.0, 1.6, 1.7, { curtains: '#8a3a3a' });
+    door(R, B, 5.0, 1.1, 2.3, '#3a5a4a');
+    const wood = MAT.lam(T.wood('#6a4632', 23)), top = MAT.lam(T.wood('#9a6a42', 24));
+    // the counter with the clerk behind it
+    box(B, wood, 4.2, 1.05, 0.7, -2.6, 0.52, -1.75); box(B, top, 4.4, 0.08, 0.85, -2.6, 1.09, -1.75);
+    R.box(-4.8, -0.4, -2.2, -1.3);
+    // pigeonholes full of letters
+    box(B, wood, 3.4, 2.0, 0.36, -2.6, 2.3, -3.3, 0, 1, 0.01);
+    const lr = rng(31);
+    for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) { const cx = -4.05 + i * 0.48, cy = 1.55 + j * 0.48; box(B, MAT.col('#2a1c18'), 0.4, 0.4, 0.05, cx, cy, -3.1, 0, 0, 0); if (lr() < 0.75) { const n = 1 + (lr() * 3 | 0); for (let k = 0; k < n; k++) box(B, MAT.col(pick(lr, ['#f2ead8', '#e8d8b8', '#d8e0f0', '#f0d8d0'])), 0.3, 0.05 + k * 0.03, 0.22, cx, cy - 0.16 + k * 0.05, -3.0, 0, 0, 0); } }
+    const clerk = keeper(R, -2.6, -2.55, { fur: '#b8b0a8', coat: '#2f4a6a', hat: 'top', ears: 'round' }, 0, V3(-3.4, 0, -0.85));
+    // counter bell: ring it and a letter gets stamped
+    const bell = new THREE.Group(); bell.position.set(-1.3, 1.13, -1.6); R.group.add(bell);
+    part(bell, new THREE.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#d8b050', 0, 0, 0, 1, 0.8, 1, 0.008); part(bell, new THREE.SphereGeometry(0.025, 6, 4), '#d8b050', 0, 0.09, 0, 1, 1, 1, 0);
+    const stamp = part(R.group, new THREE.CylinderGeometry(0.06, 0.08, 0.16, 8), '#5a3a28', -2.2, 1.21, -1.7, 1, 1, 1, 0.008);
+    const letter = part(R.group, new THREE.BoxGeometry(0.3, 0.02, 0.2), '#f2ead8', -2.6, 1.14, -1.6, 1, 1, 1, 0.006);
+    let ring = -1;
+    R.act(-1.3, -0.85, 1.0, 'note', () => { if (ring >= 0) return; ring = 0; Sound.chime(1568, 0.1); setTimeout(() => Sound.chime(1568, 0.07), 160); }, { py: 1.9, at: V3(-1.3, 0, -1.6) });
+    R.upd.push((t, dt) => {
+      if (ring < 0) return; ring += dt;
+      bell.scale.y = 1 + (ring < 0.3 ? Math.sin(ring * 60) * 0.1 : 0);
+      stamp.position.y = 1.21 + (ring > 0.6 && ring < 1.4 ? Math.abs(Math.sin((ring - 0.6) * 8)) * 0.25 : 0);
+      if (ring > 0.8 && ring - dt <= 0.8) { Sound.thump(); clerk.wave(); }
+      if (ring > 1.5) { letter.position.set(lerp(-2.6, 0.4, ring - 1.5), 1.14 + Math.sin((ring - 1.5) * Math.PI) * 0.8, lerp(-1.6, -2.6, ring - 1.5)); letter.rotation.y += dt * 6; }
+      if (ring > 2.5) { ring = -1; letter.position.set(-2.6, 1.14, -1.6); letter.rotation.y = 0; R.G.love(0.4, 1.4, -2.6, 3); Sound.poof(0.2); }
+    });
+    // mail sacks
+    for (const [mx, mz, s] of [[0.4, -2.7, 1], [1.0, -2.9, 0.8], [0.2, -2.2, 0.7]]) part(R.group, new THREE.SphereGeometry(0.4 * s, 10, 8), '#b8a07a', mx, 0.38 * s, mz, 1, 1.1, 0.9, 0.012);
+    R.circ(0.5, -2.6, 0.7);
+    // the red wish-box for letters to the north pole
+    const wb = new THREE.Group(); wb.position.set(-0.2, 0, 1.6); R.group.add(wb);
+    part(wb, new THREE.BoxGeometry(0.6, 1.0, 0.45), '#b8302a', 0, 0.75, 0, 1, 1, 1, 0.015); part(wb, new THREE.CylinderGeometry(0.3, 0.3, 0.45, 12, 1, false, 0, Math.PI), '#b8302a', 0, 1.25, 0, 1, 1, 1, 0.015).rotation.z = Math.PI / 2;
+    part(wb, new THREE.BoxGeometry(0.34, 0.04, 0.05), '#1a1014', 0, 1.05, 0.24, 1, 1, 1, 0); part(wb, new THREE.CylinderGeometry(0.05, 0.05, 0.25, 6), '#3a2a2a', 0, 0.12, 0, 1, 1, 1, 0.006);
+    const wbStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.1), MAT.glow('#ffe48a')); wbStar.scale.z = 0.3; wbStar.position.set(0, 0.75, 0.24); wb.add(wbStar);
+    R.circ(-0.2, 1.6, 0.4);
+    const wish = part(R.group, new THREE.BoxGeometry(0.24, 0.015, 0.16), '#fff6e0', 0, 0, 0, 1, 1, 1, 0.005); wish.visible = false;
+    let wt = -1;
+    R.act(-0.2, 2.4, 0.9, 'letter', (pl) => { if (wt >= 0) return; wt = 0; pl.pose = 'toss'; pl.poseT = 0; pl.poseDur = 0.8; pl.faceTo(-0.2, 1.6); }, { py: 1.9, at: V3(-0.2, 0, 1.6) });
+    R.upd.push((t, dt, pl) => {
+      wbStar.rotation.y = t; if (wt < 0) return; wt += dt;
+      wish.visible = wt < 0.7; wish.position.set(lerp(pl.x, -0.2, Math.min(1, wt / 0.7)), 1.1 + Math.sin(Math.min(1, wt / 0.7) * Math.PI) * 0.5, lerp(pl.z, 1.8, Math.min(1, wt / 0.7)));
+      if (wt > 0.7 && wt - dt <= 0.7) { Sound.wish(); R.G.love(-0.2, 1.6, 1.6, 6); for (let i = 0; i < 30; i++) R.G.glow.emit({ x: -0.2, y: 1.1, z: 1.8, vx: (Math.random() - 0.5) * 1.5, vy: 1 + Math.random() * 1.5, vz: (Math.random() - 0.5) * 1.5, drag: 1.5, life: 1.4, size: 0.07, col: [1, 0.85, 0.5] }); }
+      if (wt > 1.5) wt = -1;
+    });
+    // parcels tied with string, waiting to go out
+    const parcels = [];
+    [[3.6, 1.6, 0.6, '#a87a50'], [4.25, 1.7, 0.5, '#8a6a4a'], [3.9, 1.65, 0.42, '#c8a070']].forEach(([px, pz, s, c], i) => { const pr = part(R.group, new THREE.BoxGeometry(s, s * 0.7, s * 0.8), c, px, s * 0.35 + (i === 2 ? 0.42 : 0), pz, 1, 1, 1, 0.012); part(pr, new THREE.BoxGeometry(s + 0.01, s * 0.7 + 0.01, 0.03), '#c83a3a', 0, 0, 0, 1, 1, 1, 0); parcels.push(pr); });
+    R.circ(3.9, 1.65, 0.7);
+    hopper(R, parcels, 3.9, 0.6, 0.9, 'hand', () => { Sound.boing(); setTimeout(() => Sound.thump(), 500); });
+    ironStove(R, B, -5.2, 0.9);
+    treeLights(R, -4.9, 2.3, 2.4, 811);
+    table(B, 1.6, 0.4, 1.0, 0.6, 0.75, wood); for (let i = 0; i < 4; i++) part(R.group, new THREE.BoxGeometry(0.26, 0.015, 0.18), '#f2ead8', 1.4 + i * 0.12, 0.8 + i * 0.016, 0.4, 1, 1, 1, 0.004).rotation.y = i * 0.3; R.circ(1.6, 0.4, 0.6);
+    cozy(R, B, { beams: [[4.3, -2.6], [4.3, -0.5], [4.3, 1.6]], garland: [3.7, -4.4, -0.8], lights: [[-3, 3.6, -1], [2.5, 3.6, -0.5], [0, 3.6, 1.6], [-4, 2, 1.5]], plants: [[5.9, 1.0, 1]], stars: [[2.0, 2.2], [2.8, 2.35]] });
+    R.spawn = { x: 5.0, z: -2.1, yaw: 0 };
+  },
+  // ---------------- the candle maker's: dipping vat, a big candelabra, a Herrnhut star
+  candles(R, B) {
+    shell(R, B, { wall: MAT.lam(T.plaster('#c8a070', 25)), floor: MAT.lam(T.flagstone('#7a6a68', 26)), holes: [{ x: -1.2, w: 1.4, y0: 1.1, y1: 2.6 }], trim: '#3a2420' });
+    nightWindow(R, B, -1.2, 1.1, 1.4, 1.5, { curtains: '#6a4a2a' });
+    door(R, B, -5.0, 1.1, 2.3, '#6a3a28');
+    const wood = MAT.lam(T.wood('#5a3a2a', 27)), wax = ['#f2e6c8', '#e8c050', '#c8402f', '#e8d8b0', '#c87a3a'];
+    // shelves of candles on the back wall, flickering
+    const flames = [];
+    for (const [sx, w] of [[2.6, 3.6]]) for (let row = 0; row < 3; row++) {
+      const y = 0.9 + row * 0.75; box(B, wood, w, 0.06, 0.4, sx, y, -3.3, 0, 1, 0.01);
+      for (let i = 0; i < 12; i++) { const x = sx - w / 2 + 0.15 + i * 0.3, h = 0.18 + ((i * 7 + row * 3) % 5) * 0.06; part(R.group, new THREE.CylinderGeometry(0.05, 0.055, h, 8), wax[(i + row) % 5], x, y + h / 2 + 0.03, -3.3, 1, 1, 1, 0.006); if ((i + row) % 3 === 0) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), MAT.glow('#ffd070')); f.scale.y = 1.8; f.position.set(x, y + h + 0.08, -3.3); R.group.add(f); flames.push(f); } }
+    }
+    for (let i = 0; i < 4; i++) R.light(V3(1.0 + i * 1.1, 1.6, -2.6), '#ffb860', 0.5, 4, 0.4);
+    halo(R.group, V3(2.6, 1.6, -3.1), '#ffc070', 4);
+    R.box(0.7, 4.5, -3.6, -3.0);
+    R.upd.push((t) => { flames.forEach((f, i) => { f.scale.y = 1.6 + Math.sin(t * 13 + i * 2.1) * 0.3; f.position.x += Math.sin(t * 7 + i) * 0.0004; }); });
+    // the dipping vat with a rack of wicks above it
+    const vx = -2.4, vz = -1.6;
+    cyl(B, MAT.col('#3a3438'), 0.7, 0.6, 0.9, vx, 0.45, vz, 16); const wx = new THREE.Mesh(new THREE.CircleGeometry(0.62, 16), MAT.col('#f0e0b0')); wx.rotation.x = -Math.PI / 2; wx.position.set(vx, 0.86, vz); R.group.add(wx);
+    for (const s of [-1, 1]) cyl(B, wood, 0.05, 0.05, 2.4, vx + s * 0.9, 1.2, vz, 6);
+    cyl(B, wood, 0.05, 0.05, 1.9, vx, 2.35, vz, 6, 0, Math.PI / 2);
+    const rack = new THREE.Group(); rack.position.set(vx, 2.3, vz); R.group.add(rack); const dips = [];
+    for (let i = 0; i < 6; i++) { part(rack, new THREE.CylinderGeometry(0.004, 0.004, 0.4, 3), '#e8e0d0', -0.5 + i * 0.2, -0.2, 0, 1, 1, 1, 0); const c = part(rack, new THREE.CylinderGeometry(0.035, 0.04, 1, 8), wax[i % 5], -0.5 + i * 0.2, -0.4, 0, 1, 0.2, 1, 0.005); c.geometry.translate(0, -0.5, 0); dips.push(c); }
+    R.circ(vx, vz, 0.95); steam(R, vx, 0.95, vz, 0.6);
+    let dip = -1, len = 0.2;
+    R.act(vx, vz + 1.3, 1.1, 'drop', () => { if (dip >= 0) return; dip = 0; Sound.creak(0.3); }, { py: 2.0, at: V3(vx, 0, vz) });
+    R.upd.push((t, dt) => {
+      if (dip < 0) return; dip += dt; const k = dip < 1 ? dip : dip < 1.6 ? 1 : Math.max(0, 1 - (dip - 1.6));
+      rack.position.y = 2.3 - k * 0.9;
+      if (dip > 1 && dip - dt <= 1) { Sound.pour(); for (let i = 0; i < 16; i++) R.G.soft.emit({ x: vx + (Math.random() - 0.5), y: 0.9, z: vz, vy: 0.5, life: 1.5, size: 0.08, grow: 0.2, a: 0.4, col: [1, 0.95, 0.85] }); }
+      if (dip > 2.6) { dip = -1; len = Math.min(0.7, len + 0.15); for (const c of dips) c.scale.y = len; Sound.pickup(); if (len >= 0.7) { len = 0.2; R.G.love(vx, 1.8, vz, 5); } }
+    });
+    // the big candelabra: light it arm by arm
+    const cx = 1.6, cz = 0.2;
+    cyl(B, MAT.col('#c8a050'), 0.05, 0.25, 1.1, cx, 0.55, cz, 10);
+    const arms = [];
+    for (let i = 0; i < 7; i++) { const ax = cx - 0.9 + i * 0.3, ay = 1.35 - Math.abs(i - 3) * 0.08; cyl(B, MAT.col('#c8a050'), 0.02, 0.02, 0.3, ax, ay - 0.15, cz, 5); part(R.group, new THREE.CylinderGeometry(0.04, 0.04, 0.3, 8), '#f2e6c8', ax, ay + 0.15, cz, 1, 1, 1, 0.006); const fl = new Fire(R.group, V3(ax, ay + 0.31, cz), 0.06, 0.1, 1); fl.group && (fl.group.visible = false); arms.push({ fl, on: false, y: ay + 0.33, x: ax }); }
+    cyl(B, MAT.col('#c8a050'), 0.02, 0.02, 1.85, cx, 1.2, cz, 5, 0, Math.PI / 2);
+    R.circ(cx, cz, 0.5);
+    const cL = R.light(V3(cx, 1.6, cz + 0.6), '#ffc070', 0, 6, 0.3);
+    let lit = 0;
+    R.upd.push((t, dt, pl, cam) => { for (const a of arms) if (a.on) a.fl.update(t, dt, cam); });
+    for (const a of arms) setVis(a.fl, false);
+    R.act(cx, cz + 1.0, 1.0, 'flame', () => {
+      if (lit >= 7) { arms.forEach((a) => { a.on = false; setVis(a.fl, false); }); lit = 0; cL.power = 0; Sound.snuff(false); return; }
+      arms.forEach((a, i) => setTimeout(() => { a.on = true; setVis(a.fl, true); lit++; cL.power = lit * 0.22; Sound.chime([523, 587, 659, 698, 784, 880, 988][i], 0.05); R.G.glow.emit({ x: a.x, y: a.y, z: cz, vy: 0.5, life: 0.8, size: 0.08, col: [1, 0.8, 0.4] }); }, i * 220));
+    }, { py: 2.1, at: V3(cx, 0, cz) });
+    // a Herrnhut star hanging from the ceiling: change its colour
+    const star = new THREE.Group(); star.position.set(-0.2, 3.3, 0.6); R.group.add(star);
+    const smats = ['#ffe0a0', '#ff8a7a', '#ffd040', '#f0f0ff'].map((c) => MAT.glow(c)); let sm = 0;
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16), smats[0]); star.add(core);
+    const ico = new THREE.IcosahedronGeometry(1).attributes.position, dirs = [];
+    for (let i = 0; i < ico.count; i++) { const d = V3(ico.getX(i), ico.getY(i), ico.getZ(i)).normalize(); if (!dirs.some((e) => e.distanceTo(d) < 0.1)) dirs.push(d); }
+    const spikes = dirs.map((d) => { const s = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.42, 5), smats[0]); s.position.copy(d).multiplyScalar(0.3); s.quaternion.setFromUnitVectors(V3(0, 1, 0), d); star.add(s); return s; });
+    part(R.group, new THREE.CylinderGeometry(0.005, 0.005, 1.0, 3), '#2a2230', -0.2, 4.0, 0.6, 1, 1, 1, 0);
+    halo(R.group, V3(-0.2, 3.3, 0.8), '#ffe0a0', 2.2); const sL = R.light(V3(-0.2, 3.0, 0.9), '#ffe0a0', 0.9, 7);
+    R.upd.push((t) => { star.rotation.y = t * 0.3; });
+    R.act(-0.2, 1.3, 1.0, 'sparkle', () => { sm = (sm + 1) % 4; core.material = smats[sm]; for (const s of spikes) s.material = smats[sm]; sL.col.set(['#ffe0a0', '#ff8a7a', '#ffd040', '#f0f0ff'][sm]); Sound.sparkle(); }, { py: 3.9, at: V3(-0.2, 0, 0.6) });
+    keeper(R, -4.2, 0.6, { fur: '#8a6a5a', coat: '#7a3a2a', hat: '#e8dcc0', ears: 'round', scale: 1.05 }, 0.6);
+    for (let i = 0; i < 5; i++) part(R.group, new THREE.CylinderGeometry(0.05, 0.05, 1.2, 8), wax[i], -5.6 + i * 0.12, 1.6, -2.2, 1, 1, 1, 0.006).rotation.z = 0.05 * i; // hanging bundles
+    cozy(R, B, { beams: [[4.3, -2.6], [4.3, -0.5], [4.3, 1.6]], garland: [3.6, 0.8, 4.6], lights: [[-3, 3.6, -1, 0.6], [2.5, 3.6, -0.5, 0.6], [0, 3.6, 1.6, 0.6]], plants: [[5.8, 1.6, 0.9]], shelves: [[6.45, 1.8, 0.2, 2.0, -Math.PI / 2]] });
+    R.spawn = { x: -5.0, z: -2.1, yaw: 0 };
+  },
+  // ---------------- the music shop: a piano to play, a gramophone that changes the record, a drum
+  music(R, B) {
+    shell(R, B, { wall: MAT.lam(T.wallpaper('#5a2a3a', '#d8b060', 28)), floor: MAT.lam(T.planks('#8a5a38', 29, false)), holes: [{ x: 0.6, w: 1.6, y0: 1.0, y1: 2.7 }], trim: '#2a1820' });
+    nightWindow(R, B, 0.6, 1.0, 1.6, 1.7, { curtains: '#3a5a4a' });
+    door(R, B, 5.0, 1.1, 2.3, '#5a2a2a');
+    // upright piano
+    const px = -3.4, pz = -3.0, pw = MAT.lam(T.wood('#3a2420', 30));
+    box(B, pw, 2.0, 1.5, 0.6, px, 0.75, pz, 0, 1, 0.01); box(B, pw, 2.1, 0.06, 0.66, px, 1.52, pz, 0, 1, 0.005); box(B, pw, 2.0, 0.1, 0.3, px, 0.82, pz + 0.42, 0, 1, 0.005);
+    const keys = [];
+    for (let i = 0; i < 22; i++) { const k = part(R.group, new THREE.BoxGeometry(0.08, 0.04, 0.24), '#f2eee4', px - 0.9 + i * 0.086, 0.89, pz + 0.43, 1, 1, 1, 0); keys.push(k); if (i % 7 !== 2 && i % 7 !== 6) part(R.group, new THREE.BoxGeometry(0.045, 0.04, 0.14), '#1a1418', px - 0.86 + i * 0.086, 0.92, pz + 0.38, 1, 1, 1, 0); }
+    const sheet = new THREE.PlaneGeometry(0.5, 0.36); tr(sheet, px, 1.25, pz + 0.31, -0.2); B.add(MAT.col('#f2ead8'), sheet);
+    for (const cx of [px - 0.8, px + 0.8]) { part(R.group, new THREE.CylinderGeometry(0.03, 0.03, 0.2, 8), '#efe6d0', cx, 1.65, pz, 1, 1, 1, 0.005); const fl = new Fire(R.group, V3(cx, 1.77, pz), 0.07, 0.12, 1); R.upd.push((t, dt, pl, cam) => fl.update(t, dt, cam)); }
+    R.light(V3(px, 1.9, pz + 0.7), '#ffc070', 0.6, 4, 0.3);
+    R.box(px - 1.05, px + 1.05, -3.6, pz + 0.6);
+    let play = -1, ni = 0;
+    R.act(px, pz + 1.3, 1.0, 'note', (pl) => { if (play >= 0) return; play = 0; ni = 0; pl.pose = 'push'; pl.poseT = 0; pl.poseDur = 3.2; Sound.duck(4); }, { py: 2.1, at: V3(px, 0, pz) });
+    R.upd.push((t, dt) => {
+      if (play < 0) return; const S = SONGS[R.song || 'music'], prev = play; play += dt;
+      while (ni < S.ev.length && S.ev[ni].at * 0.32 < play) { const e = S.ev[ni++]; if (e.n && e.at * 0.32 >= prev - 1e-6) { Sound.pianoNote(e.n); const k = keys[(e.n - 55) % 22 < 0 ? 0 : (e.n - 55) % 22]; k.position.y = 0.87; setTimeout(() => { k.position.y = 0.89; }, 150); R.G.notes.emit({ x: px + (Math.random() - 0.5), y: 1.6, z: pz + 0.4, vx: (Math.random() - 0.5) * 0.4, vy: 0.6, life: 2, size: 0.17, col: [1, 0.85, 0.6], jitter: 0.6 }); } }
+      if (play > 3.2) play = -1;
+    });
+    // the gramophone: every turn of the handle puts on a different record
+    const gx = 2.6, gz = -2.8, gr = new THREE.Group(); gr.position.set(gx, 0, gz); R.group.add(gr);
+    table(B, gx, gz, 0.8, 0.6, 0.8, MAT.lam(T.wood('#6a4632', 31))); R.box(gx - 0.45, gx + 0.45, gz - 0.35, gz + 0.35);
+    part(gr, new THREE.BoxGeometry(0.5, 0.2, 0.45), '#6a3a28', 0, 0.94, 0, 1, 1, 1, 0.01);
+    const disc = part(gr, new THREE.CylinderGeometry(0.2, 0.2, 0.015, 20), '#1a1418', 0, 1.05, 0, 1, 1, 1, 0); part(disc, new THREE.CylinderGeometry(0.06, 0.06, 0.02, 12), '#c83a3a', 0, 0.005, 0, 1, 1, 1, 0);
+    const horn = part(gr, new THREE.ConeGeometry(0.32, 0.6, 16, 1, true), '#d8a840', 0.1, 1.45, -0.05, 1, 1, 1, 0.012); horn.rotation.z = 2.3; horn.material.side = THREE.DoubleSide;
+    part(gr, new THREE.CylinderGeometry(0.02, 0.03, 0.4, 6), '#d8a840', 0.12, 1.15, -0.05, 1, 1, 1, 0.006).rotation.z = 0.6;
+    const recs = ['music', 'out', 'cottage', 'bakery', 'attic', 'workshop', 'post', 'candles', 'parlor']; let ri = 0;
+    R.upd.push((t, dt) => { disc.rotation.y += dt * 3; horn.scale.setScalar(1 + Math.sin(t * 8) * 0.01); });
+    R.act(gx, gz + 1.2, 1.0, 'note', () => { ri = (ri + 1) % recs.length; R.song = recs[ri]; Sound.click(); setTimeout(() => Sound.click(), 120); R.G.tune(gx, 1.6, gz, 4); }, { py: 2.0, at: V3(gx, 0, gz) });
+    // a big drum and a cymbal
+    const drum = new THREE.Group(); drum.position.set(4.6, 0, 0.8); R.group.add(drum);
+    part(drum, new THREE.CylinderGeometry(0.45, 0.45, 0.5, 18), '#b8302a', 0, 0.55, 0, 1, 1, 1, 0.015); part(drum, new THREE.CylinderGeometry(0.46, 0.46, 0.04, 18), '#f2ead8', 0, 0.81, 0, 1, 1, 1, 0); part(drum, new THREE.CylinderGeometry(0.46, 0.46, 0.04, 18), '#f2ead8', 0, 0.29, 0, 1, 1, 1, 0);
+    for (const a of [0, 2.1, 4.2]) part(drum, new THREE.CylinderGeometry(0.02, 0.02, 0.32, 5), '#2a2230', Math.cos(a) * 0.3, 0.15, Math.sin(a) * 0.3, 1, 1, 1, 0);
+    R.circ(4.6, 0.8, 0.55);
+    hopper(R, [drum], 4.6, 1.8, 1.0, 'hand', () => { for (let i = 0; i < 3; i++) setTimeout(() => { Sound.thump(); R.G.tune(4.6, 1.2, 0.8, 1); }, i * 200); });
+    // violins and a guitar on the wall, sheet music on a stand
+    for (let i = 0; i < 3; i++) { const vx2 = -0.8 + i * 0.6; const v = part(R.group, new THREE.SphereGeometry(0.16, 10, 8), '#a85a2a', vx2, 2.1, -3.42, 0.8, 1.2, 0.25, 0.01); part(v, new THREE.BoxGeometry(0.05, 0.5, 0.05), '#3a2420', 0, 0.35, 0, 1 / 0.8, 1 / 1.2, 1 / 0.25, 0); }
+    const st = new THREE.Group(); st.position.set(-0.8, 0, 0.2); R.group.add(st); part(st, new THREE.CylinderGeometry(0.02, 0.02, 1.2, 5), '#2a2230', 0, 0.6, 0, 1, 1, 1, 0.005); const sp = part(st, new THREE.BoxGeometry(0.5, 0.36, 0.02), '#f2ead8', 0, 1.25, 0, 1, 1, 1, 0.006); sp.rotation.x = -0.3; R.circ(-0.8, 0.2, 0.25);
+    keeper(R, 0.8, -2.5, { fur: '#c8c0b0', coat: '#3a3a5a', hat: 'top', ears: 'long', scale: 0.9 }, 0, V3(0.8, 0, -1.4), 'wave', () => { R.G.tune(0.8, 1.6, -2.5, 4); });
+    armchair(R, B, -4.6, 1.4, 0.7, '#6a3a4a');
+    cozy(R, B, { beams: [[4.3, -2.6], [4.3, -0.5], [4.3, 1.6]], garland: [3.7, -2.2, 3.6], multi: true, lights: [[-3, 3.6, -1], [2.5, 3.6, -0.5], [0, 3.6, 1.6]], plants: [[-5.8, -2.6, 1.0]], stars: [[0.2, 2.2], [1.0, 2.35]] });
+    R.spawn = { x: 5.0, z: -2.1, yaw: 0 };
+  },
+  // ---------------- grandma's parlour: knitting in the rocking chair, a cuckoo clock, kittens and yarn
+  parlor(R, B) {
+    shell(R, B, { wall: MAT.lam(T.wallpaper('#7a5a6a', '#f0d8c0', 32)), floor: MAT.lam(T.planks('#7a5238', 33, false)), holes: [{ x: 2.6, w: 1.6, y0: 1.0, y1: 2.7 }], trim: '#3a2420' });
+    nightWindow(R, B, 2.6, 1.0, 1.6, 1.7, { curtains: '#c87a8a' });
+    door(R, B, 5.0, 1.1, 2.3, '#6a3a3a');
+    fireplace(R, B, -3.2, 2.6, MAT.lam(T.brick('#9a5a50', 34)), 4.6);
+    { const g = new THREE.PlaneGeometry(4.4, 3.0); tr(g, -2.0, 0.012, -0.2, -Math.PI / 2); B.add(MAT.lam(T.carpet('#6a3a5a', '#e8c070', 35)), g); }
+    // grandma knitting in her rocking chair
+    const rc = new THREE.Group(); rc.position.set(0.2, 0, -1.0); rc.rotation.y = -0.6; R.group.add(rc);
+    const rw = '#6a4630';
+    for (const s of [-1, 1]) { const rk = part(rc, new THREE.TorusGeometry(0.7, 0.03, 4, 20, 1.2), rw, s * 0.32, 0.72, 0, 1, 1, 1, 0.006); rk.rotation.y = Math.PI / 2; rk.rotation.z = -Math.PI / 2 - 0.6; }
+    part(rc, new THREE.BoxGeometry(0.7, 0.06, 0.6), rw, 0, 0.45, 0, 1, 1, 1, 0.008); part(rc, new THREE.BoxGeometry(0.7, 0.9, 0.06), rw, 0, 0.9, -0.3, 1, 1, 1, 0.008);
+    const gm = villager(rc, { fur: '#f2eee8', coat: '#8a4a6a', hat: null, ears: 'long', scale: 0.85, scarf: '#e8c070' }); gm.g.position.set(0, 0.18, 0.02);
+    for (const l of gm.legs) l.rotation.x = -1.4;
+    part(gm.head, new THREE.TorusGeometry(0.06, 0.01, 4, 10), '#c8a050', -0.07, 0.03, 0.2, 1, 1, 1, 0); part(gm.head, new THREE.TorusGeometry(0.06, 0.01, 4, 10), '#c8a050', 0.07, 0.03, 0.2, 1, 1, 1, 0);
+    const knit = part(rc, new THREE.BoxGeometry(0.3, 0.2, 0.04), '#c8302f', 0, 0.78, 0.4, 1, 1, 1, 0.008);
+    R.circ(0.2, -1.0, 0.6);
+    let rock = 0, hugT = 0;
+    R.upd.push((t, dt) => {
+      const tq = Math.floor(t * 12) / 12; rock = approach(rock, 0, 0.3, dt);
+      rc.rotation.x = Math.sin(t * 1.6) * (0.06 + rock * 0.12);
+      gm.arms[0].rotation.x = -1.0 + Math.sin(tq * 10) * 0.12; gm.arms[1].rotation.x = -1.0 - Math.sin(tq * 10) * 0.12;
+      hugT = Math.max(0, hugT - dt); if (hugT > 0) { gm.arms[0].rotation.x = gm.arms[1].rotation.x = -2.4; gm.arms[0].rotation.z = 0.5; gm.arms[1].rotation.z = -0.5; } else gm.arms[0].rotation.z = gm.arms[1].rotation.z = 0;
+      knit.scale.y = 1 + Math.min(3, t * 0.01);
+      gm.head.rotation.z = Math.sin(tq * 0.8) * 0.08;
+    });
+    R.act(0.8, -0.1, 1.0, 'wave', () => { rock = 1; hugT = 2; Sound.giggle(); R.G.love(0.2, 1.6, -1.0, 8); }, { py: 1.9, at: V3(0.2, 0, -1.0) });
+    // the cuckoo clock
+    const ck = new THREE.Group(); ck.position.set(0.6, 2.4, -3.4); R.group.add(ck);
+    part(ck, new THREE.BoxGeometry(0.5, 0.55, 0.2), '#5a3420', 0, 0, 0, 1, 1, 1, 0.01); const roof = part(ck, new THREE.ConeGeometry(0.42, 0.3, 4), '#3a2014', 0, 0.42, 0, 1, 1, 0.5, 0.01); roof.rotation.y = Math.PI / 4;
+    const cf = new THREE.Mesh(new THREE.CircleGeometry(0.13, 16), MAT.basic(T.clockFace(), '#ffffff')); cf.position.set(0, -0.05, 0.11); ck.add(cf);
+    const cdoor = part(ck, new THREE.BoxGeometry(0.12, 0.1, 0.02), '#3a2014', 0, 0.2, 0.11, 1, 1, 1, 0);
+    const bird2 = part(ck, new THREE.SphereGeometry(0.05, 8, 6), '#e8c050', 0, 0.2, 0.05, 1, 1, 1.4, 0.006);
+    const pend = new THREE.Group(); pend.position.set(0, -0.28, 0.06); ck.add(pend); part(pend, new THREE.CylinderGeometry(0.008, 0.008, 0.6, 3), '#c8a050', 0, -0.3, 0, 1, 1, 1, 0); part(pend, new THREE.CylinderGeometry(0.06, 0.06, 0.02, 10), '#c8a050', 0, -0.6, 0, 1, 1, 1, 0).rotation.x = Math.PI / 2;
+    let cu = -1;
+    R.upd.push((t, dt) => { pend.rotation.z = Math.sin(t * 3.1) * 0.25; if (cu < 0) return; cu += dt; const out = cu < 1.6 ? Math.min(1, cu * 5) : Math.max(0, 1 - (cu - 1.6) * 5); bird2.position.z = 0.05 + out * 0.15; cdoor.rotation.y = out * 1.5; if (cu > 2) cu = -1; });
+    R.act(0.6, -2.3, 1.0, 'note', () => { if (cu >= 0) return; cu = 0; Sound.cuckoo(); }, { py: 3.1, at: V3(0.6, 0, -3.3) });
+    // kittens chasing a ball of yarn
+    const yarn = part(R.group, new THREE.SphereGeometry(0.1, 10, 8), '#5a8ac8', 1.2, 0.1, 1.0, 1, 1, 1, 0.008);
+    const kits = [cat(R.group, '#e8e0d8'), cat(R.group, '#5a5050')]; kits.forEach((k, i) => { k.g.scale.setScalar(0.7); k.g.position.set(0.6 + i * 1.1, 0, 1.6); });
+    let yt = -1, yfrom = V3(), yto = V3(1.2, 0.1, 1.0);
+    R.upd.push((t, dt) => {
+      if (yt >= 0) { yt += dt; const k = Math.min(1, yt / 1.2); yarn.position.lerpVectors(yfrom, yto, 1 - (1 - k) * (1 - k)); yarn.position.y = 0.1 + Math.abs(Math.sin(k * Math.PI * 3)) * 0.3 * (1 - k); yarn.rotation.x += dt * 10; if (yt > 1.2) yt = -1; }
+      kits.forEach((k, i) => { const tx = yarn.position.x + (i ? 0.35 : -0.35), tz = yarn.position.z + 0.15, dx = tx - k.g.position.x, dz = tz - k.g.position.z, d = Math.hypot(dx, dz); if (d > 0.1) { const sp = Math.min(d * 3, 3) * dt; k.g.position.x += dx / d * sp; k.g.position.z += dz / d * sp; k.g.rotation.y = Math.atan2(dx, dz) - Math.PI / 2; k.g.position.y = Math.abs(Math.sin(t * 14 + i)) * 0.04 * Math.min(1, d); } k.tail.rotation.z = 0.5 + Math.sin(t * 4 + i) * 0.4; });
+    });
+    R.act(1.2, 2.0, 1.1, 'paw', () => { if (yt >= 0) return; yfrom.copy(yarn.position); yto.set(-2 + Math.random() * 4.5, 0.1, 0.4 + Math.random() * 2.0); yt = 0; Sound.meow(0.5); setTimeout(() => Sound.giggle(), 300); }, { py: 1.0, at: V3(1.2, 0, 1.0) });
+    // the cookie jar on the table
+    const wood = MAT.lam(T.wood('#6a4a34', 36)); table(B, 3.6, -0.6, 1.2, 0.8, 0.75, wood); R.circ(3.6, -0.6, 0.75);
+    part(R.group, new THREE.CylinderGeometry(0.17, 0.15, 0.3, 12), '#e8dcc8', 3.4, 0.94, -0.6, 1, 1, 1, 0.008); const lid = part(R.group, new THREE.SphereGeometry(0.17, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#c84a4a', 3.4, 1.09, -0.6, 1, 0.5, 1, 0.008);
+    part(R.group, new THREE.CylinderGeometry(0.05, 0.04, 0.08, 10), '#efe6d8', 3.85, 0.83, -0.5, 1, 1, 1, 0.006); steam(R, 3.85, 0.9, -0.5, 0.3);
+    let jar = 0; R.upd.push((t, dt) => { jar = Math.max(0, jar - dt); lid.position.y = 1.09 + (jar > 0 ? Math.sin(jar * Math.PI / 1.5) * 0.25 : 0); });
+    R.act(3.6, 0.5, 1.0, 'cookie', (pl) => { jar = 1.5; pl.pose = 'eat'; pl.poseT = 0; pl.poseDur = 1.5; setTimeout(() => Sound.munch(), 300); R.G.love(pl.x, 1.3, pl.z, 3); Sound.clink(); }, { py: 1.6, at: V3(3.4, 0, -0.6) });
+    treeLights(R, 4.6, -2.6, 2.6, 821);
+    armchair(R, B, -4.4, 0.9, 0.8, '#8a6a4a');
+    lamp(R, -5.4, 1.5, -0.6, true, true);
+    for (let i = 0; i < 6; i++) frame(B, -5.4 + i * 0.5, 2.6 + (i % 2) * 0.35, 0.32, 0.4, ['#6a7a5a', '#8a6a7a', '#5a6a8a'][i % 3], 40 + i);
+    cozy(R, B, { beams: [[4.3, -2.6], [4.3, -0.5], [4.3, 1.6]], garland: [1.9, -4.5, -1.9], lights: [[-3, 3.6, -1], [2.5, 3.6, -0.5], [0, 3.6, 1.6], [3.6, 2, 1.5]], plants: [[1.6, -2.9, 0.9], [5.9, 1.4, 1]], stars: [[2.2, 2.3], [3.0, 2.2]] });
+    R.spawn = { x: 5.0, z: -2.1, yaw: 0 };
+  },
+});
+function setVis(fire, v) { (fire.group || fire.mesh || fire.root || { visible: true }).visible = v; if (fire.halo) fire.halo.visible = v; }

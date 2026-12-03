@@ -58,7 +58,7 @@ G.hearts = new Particles(outdoor, 160, false, shapeTex((x) => { x.beginPath(); x
 G.notes = new Particles(outdoor, 120, false, shapeTex((x) => { x.beginPath(); x.ellipse(22, 46, 11, 8, -0.4, 0, 7); x.stroke(); x.fill(); x.fillRect(29, 10, 5, 36); x.beginPath(); x.moveTo(31, 10); x.quadraticCurveTo(50, 14, 48, 30); x.lineTo(44, 28); x.quadraticCurveTo(44, 20, 31, 18); x.fill(); }));
 G.love = (x, y, z, n = 6) => { for (let i = 0; i < n; i++) setTimeout(() => G.hearts.emit({ x: x + (Math.random() - 0.5) * 0.4, y, z: z + (Math.random() - 0.5) * 0.4, vx: (Math.random() - 0.5) * 0.3, vy: 0.7 + Math.random() * 0.3, life: 1.8, size: 0.2 + Math.random() * 0.08, col: [1, 0.45, 0.5], jitter: 0.6 }), i * 120); };
 G.tune = (x, y, z, n = 6) => { for (let i = 0; i < n; i++) setTimeout(() => G.notes.emit({ x: x + (Math.random() - 0.5) * 0.3, y, z, vx: (Math.random() - 0.5) * 0.5, vy: 0.5 + Math.random() * 0.3, life: 2.2, size: 0.2, col: [1, 0.9, 0.55], jitter: 0.8 }), i * 260); };
-const W = buildVillage(outdoor, G);
+const W = buildVillage(outdoor, G); G.W = W; G.cam = camera;
 
 // light pool: a few real point lights handed to the nearest glowing things
 const POOL = [];
@@ -115,8 +115,8 @@ G.exit = () => {
   Sound.door(true);
   transition(() => {
     room = null; scene = outdoor; G.mode = 'out'; moveShared(outdoor);
-    if (retDoor) { pl.x = retDoor.x; pl.z = retDoor.z + 0.4; }
-    pl.yaw = 0; pl.pose = 'stand'; pl.yOff = 0; pl.view = null; snapCam = true; camYaw = camYawT = 0;
+    const o = retDoor && retDoor.out; if (o) { pl.x = o.x; pl.z = o.z; } else if (retDoor) { pl.x = retDoor.x; pl.z = retDoor.z + 0.4; }
+    pl.yaw = o ? o.yaw : 0; pl.pose = 'stand'; pl.yOff = 0; pl.view = null; snapCam = true; camYaw = camYawT = pl.yaw;
     setTimeout(() => Sound.door(false), 200);
   });
 };
@@ -416,7 +416,7 @@ function frame(now) {
   updateCamera(dt);
 
   // ---- audio
-  Sound.update(dt, { song: room ? room.kind : 'out', indoor: !!room, fire: fireAmt, musicVol: room ? 0.55 : 0.32, windMul: room ? 0.6 : 0.8 + G.wind * 0.4 });
+  Sound.update(dt, { song: room ? room.song || room.kind : 'out', indoor: !!room, fire: fireAmt, musicVol: room ? 0.55 : 0.32, windMul: room ? 0.6 : 0.8 + G.wind * 0.4 });
 
   // ---- render
   G.fade = approach(G.fade, G.fadeTarget, 2.2, dt);
@@ -444,4 +444,4 @@ document.addEventListener('visibilitychange', () => { if (Sound.ctx) document.hi
 resize();
 G.fade = 1; G.fadeTarget = 0.35;
 requestAnimationFrame(frame);
-G.debug = { room: () => room, collide: (x, z) => collide(x, z), near: () => findNear(), use: () => { near = findNear(); act(); return near && near.icon; } };
+G.debug = { heroDoors: () => Object.entries(W.doors).map(([id, d]) => ({ id, x: d.x, z: d.z - 0.9, yaw: 0 })), doors: () => (W.townDoors || []).map((d) => ({ x: d.pos.x, z: d.pos.z, yaw: d.yaw })), cam: (y) => { camYaw = camYawT = y; lastDrag = G.time + 3; }, walkY, renderer, scene: () => scene, room: () => room, collide: (x, z) => collide(x, z), near: () => findNear(), use: () => { near = findNear(); act(); return near && near.icon; } };

@@ -113,7 +113,7 @@ export function buildQuests({ W, G, root, addLight, act, circ, walkY }) {
     const q = quest('cookies', 'cookie', 3);
     Q.baker = { ready: () => q.state === 'new', go: () => { q.state = 'active'; G.fox && G.fox.setCarry('basket'); Sound.pickup(); } };
     Q.room.bakery = () => (q.state === 'new' ? [{ x: -1.5, y: 2.05, z: -2.6, icon: 'basket' }] : q.heartT > 0 ? [{ x: -1.5, y: 2.05, z: -2.6, icon: 'heart' }] : []);
-    const doors = W.townDoors || [];
+    const doors = (W.townDoors || []).filter((d) => !d.enter);
     const pickDoor = (x, z) => doors.reduce((b, d) => (Math.hypot(d.pos.x - x, d.pos.z - z) < Math.hypot(b.pos.x - x, b.pos.z - z) ? d : b), doors[0]);
     const targets = doors.length ? [...new Set([pickDoor(-33, 8), pickDoor(14, 8), pickDoor(-8, -25)])] : [];
     q.need = targets.length || 1;
