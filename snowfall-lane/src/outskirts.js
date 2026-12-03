@@ -37,6 +37,40 @@ export function buildOutskirts({ W, G, root, addLight, act, circ, groundY }) {
     root.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: T.snow(), vertexColors: true })));
   }
 
+  // ------------------------------------------------------------- the shots for the fireside film
+  G.cozyShots = [ // landscape only: the fox stays out of the picture
+    { dur: 30, song: 'parlor', p0: [64, 2, -18], p1: [68, 1, -6], l0: [110, -2, -10], l1: [120, 4, -16] },
+    { dur: 32, song: 'candles', p0: [94, -5, -32], p1: [97, -4.5, -16], l0: [150, 24, -22], l1: [150, 22, -22] },
+    { dur: 28, song: 'parlor', p0: [86, -6.5, -16], p1: [88, -6.5, 4], l0: [101, -9.8, -6], l1: [101, -9.8, -6] },
+    { dur: 28, song: 'candles', train: true, p0: [108, -7, 10], p1: [109, -6.5, -2], l0: [119, -8, -30], l1: [119, -8, 20] },
+    { dur: 30, song: 'attic', p0: [122, 16, -2], p1: [126, 18, -12], l0: [150, 26, -20], l1: [150, 24, -24] },
+    { dur: 30, song: 'attic', p0: [116, -2, 18], p1: [119, 0, 30], l0: [146, 2, 24], l1: [146, 4, 32] },
+    { dur: 28, song: 'cottage', p0: [44, 10, -13], p1: [14, 10.5, -14], l0: [6, 2, -8], l1: [-14, 2, -8] },
+    { dur: 30, song: 'cottage', p0: [80, -2, 14], p1: [76, -1, 4], l0: [92, -6, 30], l1: [87, -6, 27] },
+    { dur: 30, song: 'candles', p0: [72, -3, -12], p1: [76, -2, -4], l0: [130, 50, -60], l1: [120, 62, -80] },
+    { dur: 26, song: 'cottage', p0: [-56, 3, 6], p1: [-62, 3, 3], l0: [-82, 0, -6], l1: [-82, 0, -8] },
+  ];
+
+  // keep every camera's line of sight in the film free of trees: no fir may stand between a camera
+  // and what it looks at (unless the line passes high above it)
+  const sight = [];
+  for (const S of G.cozyShots) for (let k = 0; k <= 1.001; k += 0.2) {
+    const c = S.p0.map((v, i) => v + (S.p1[i] - v) * k), l = S.l0.map((v, i) => v + (S.l1[i] - v) * k);
+    sight.push([c, l]);
+  }
+  const blocksView = (x, z, h) => {
+    for (const [c, l] of sight) {
+      const dx = l[0] - c[0], dz = l[2] - c[2], L2 = dx * dx + dz * dz || 1;
+      const u = Math.max(0, Math.min(1, ((x - c[0]) * dx + (z - c[2]) * dz) / L2));
+      const px = c[0] + dx * u, pz = c[2] + dz * u;
+      if (Math.hypot(x - px, z - pz) > 6 + u * 4) continue;
+      const lineY = c[1] + (l[1] - c[1]) * u, ground = farY(x, z);
+      if (lineY > ground + h + 2) continue; // the view passes over the tree top
+      return true;
+    }
+    return false;
+  };
+
   // ------------------------------------------------------------- a forest all around (instanced, cheap)
   {
     const tiers = [], snows = [];
@@ -60,7 +94,9 @@ export function buildOutskirts({ W, G, root, addLight, act, circ, groundY }) {
       // denser near the edge of the lanes, clumped by noise
       const edge = Math.max(0, Math.min(1, (Math.max(-60 - x, x - 59, -38 - z, z - 10)) / 40));
       if (R() > 0.55 + 0.45 * Math.sin(x * 0.09) * Math.cos(z * 0.11) - edge * 0.2) continue;
-      spots.push([x, z, 5 + R() * 6]);
+      const th = 5 + R() * 6;
+      if (blocksView(x, z, th)) continue;
+      spots.push([x, z, th]);
     }
     const mk = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, spots.length); root.add(m); return m; };
     const mN = mk(needle, MAT.lam(T.needles('#2c4a40', 3))), mS = mk(snowG, MAT.snow()), mT = mk(trunk, MAT.lam(T.bark()));
@@ -484,20 +520,6 @@ export function buildOutskirts({ W, G, root, addLight, act, circ, groundY }) {
     G.cozyHome = { x: bx, z: bz, y: by, fx, fz };
   }
 
-  // ------------------------------------------------------------- the shots for the fireside film
-  const H = G.cozyHome;
-  G.cozyShots = [ // landscape only: the fox stays out of the picture
-    { dur: 30, song: 'parlor', p0: [64, 2, -18], p1: [68, 1, -6], l0: [110, -2, -10], l1: [120, 4, -16] },
-    { dur: 32, song: 'candles', p0: [94, -5, -32], p1: [97, -4.5, -16], l0: [150, 24, -22], l1: [150, 22, -22] },
-    { dur: 28, song: 'parlor', p0: [86, -6.5, -16], p1: [88, -6.5, 4], l0: [101, -9.8, -6], l1: [101, -9.8, -6] },
-    { dur: 28, song: 'candles', train: true, p0: [108, -7, 10], p1: [109, -6.5, -2], l0: [119, -8, -30], l1: [119, -8, 20] },
-    { dur: 30, song: 'attic', p0: [122, 16, -2], p1: [126, 18, -12], l0: [150, 26, -20], l1: [150, 24, -24] },
-    { dur: 30, song: 'attic', p0: [116, -2, 18], p1: [119, 0, 30], l0: [146, 2, 24], l1: [146, 4, 32] },
-    { dur: 28, song: 'cottage', p0: [44, 10, -13], p1: [14, 10.5, -14], l0: [6, 2, -8], l1: [-14, 2, -8] },
-    { dur: 30, song: 'cottage', p0: [80, -2, 14], p1: [76, -1, 4], l0: [92, -6, 30], l1: [87, -6, 27] },
-    { dur: 30, song: 'candles', p0: [72, -3, -12], p1: [76, -2, -4], l0: [130, 50, -60], l1: [120, 62, -80] },
-    { dur: 26, song: 'cottage', p0: [-56, 3, 6], p1: [-62, 3, 3], l0: [-82, 0, -6], l1: [-82, 0, -8] },
-  ];
 }
 
 // ------------------------------------------------------------- helpers
