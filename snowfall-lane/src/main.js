@@ -290,7 +290,7 @@ function drawQuests(w, h) {
     proj.set(b.x, b.y, b.z).project(camera); if (proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1) continue;
     const a = clamp((far - d) / 5, 0, 1) * (b.a ?? 1) * (near && Math.hypot(near.pos.x - b.x, near.pos.z - b.z) < 1.6 ? 0.25 : 0.95);
     const x = (proj.x * 0.5 + 0.5) * w, y = (-proj.y * 0.5 + 0.5) * h - Math.sin(G.time * 2 + b.x) * 2;
-    bubbleAt(x, y, b.icon, a, (b.small ? 0.85 : 1.05) * clamp(1.4 - d / 20, 0.7, 1.3), b.pips);
+    bubbleAt(x, y, b.icon, a, (b.small ? 1.05 : 1.3) * clamp(1.4 - d / 20, 0.75, 1.3), b.pips);
   }
   // corner: running quests with progress, hearts for finished ones
   const run = Qs.list.filter((q) => q.state === 'active');
