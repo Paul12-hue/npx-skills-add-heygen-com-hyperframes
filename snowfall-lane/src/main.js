@@ -461,6 +461,8 @@ function frame(now) {
   updateCamera(dt);
 
   // ---- audio
+  // while the film plays the air clears, so the far side of the valley can be seen
+  if (outdoor.fog) { outdoor.fog.near = approach(outdoor.fog.near, G.cozy ? 70 : 30, 0.5, dt); outdoor.fog.far = approach(outdoor.fog.far, G.cozy ? 250 : 120, 0.5, dt); }
   Sound.update(dt, { song: room ? room.song || room.kind : G.cozy && G.cozySong ? G.cozySong : 'out', indoor: !!room, fire: fireAmt, musicVol: room ? 0.55 : G.cozy ? (G.cozyVid && G.cozyVid.playing ? 0 : 0.5) : 0.32, windMul: room ? 0.6 : 0.8 + G.wind * 0.4 });
 
   // ---- render

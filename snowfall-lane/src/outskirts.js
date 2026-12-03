@@ -56,6 +56,7 @@ export function buildOutskirts({ W, G, root, addLight, act, circ, groundY }) {
       if (x > 57 && x < 92 && z > -28 && z < 20) continue; // keep the view over the valley open
       if (Math.hypot(x - 86, z - 26) < 12 || Math.hypot(x - 77, z + 34) < 8 || Math.hypot(x + 80, z + 8) < 11) continue; // farm, windmill, woodcutter
       if (Math.abs(z - 2) < 2.2 && x < -60 && x > -120) continue; // the lantern path west
+      if (x > 125 && x < 168 && z > -46 && z < 50) continue; // the castle crag and the block hill
       // denser near the edge of the lanes, clumped by noise
       const edge = Math.max(0, Math.min(1, (Math.max(-60 - x, x - 59, -38 - z, z - 10)) / 40));
       if (R() > 0.55 + 0.45 * Math.sin(x * 0.09) * Math.cos(z * 0.11) - edge * 0.2) continue;
@@ -296,6 +297,135 @@ export function buildOutskirts({ W, G, root, addLight, act, circ, groundY }) {
     });
   }
 
+
+  // ------------------------------------------------------------- the star castle on its block crag, and the block hill
+  // Seen across the lake from the cosy bench: an old school of magic with lit windows,
+  // floating candles and owls, standing on a cliff built from big square stone blocks.
+  {
+    const CX = 150, CZ = -22, BS = 2; // block size
+    const pix = (() => { // a tiny pixel texture so the blocks read as blocks
+      const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d'), r = rngLocal(77);
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const v = 200 + Math.floor(r() * 55); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 1, 1); }
+      g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, 15, 16, 1); g.fillRect(15, 0, 1, 16);
+      const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace; return t;
+    })();
+    const cubes = []; // [x, y, z, colour]
+    const stone = ['#a4a2be', '#9492b0', '#b2b0c8', '#8a88a6'], dirt = ['#6a5040', '#5e4838'], snow = '#eef2ff', leaf = ['#2e5a46', '#28503e', '#346450'], wood = '#5a3e2c';
+    const pick = (a, i) => a[Math.abs(i) % a.length];
+    const base = farY(CX, CZ) + 4 * BS; // the crag top the castle stands on
+    // the crag: block columns rising out of the hill, stepped down towards the lake
+    for (let gx = -9; gx <= 7; gx++) for (let gz = -10; gz <= 10; gz++) {
+      const x = CX + gx * BS, z = CZ + gz * BS;
+      const core = Math.max(Math.abs(gz) - 7, -gx - 5, gx - 5, 0);
+      const flat = Math.abs(gx) <= 5 && Math.abs(gz) <= 7; // under the castle the top stays level
+      const jag = flat ? 0 : Math.round(1.2 * Math.sin(gx * 1.7 + gz * 0.9) + 0.9 * Math.cos(gz * 2.3 - gx)); // ledges and notches
+      const top = base - (core + Math.max(0, jag + (core > 0 ? 1 : 0))) * BS;
+      const g0 = farY(x, z) - BS * 0.5;
+      if (top < g0 + BS * 0.5) continue;
+      for (let y = g0, k = 0; y < top; y += BS, k++) cubes.push([x, y, z, y + BS >= top ? (flat ? pick(stone, gx + gz) : snow) : pick(stone, gx * 3 + gz + k)]);
+    }
+    // the block hill to the south: terraces, square trees, a frozen block waterfall and glowing block lamps
+    const hillTop = new Map();
+    for (let gx = 0; gx < 17; gx++) for (let gz = 0; gz < 19; gz++) {
+      const x = 130 + gx * BS, z = 8 + gz * BS, g0 = farY(x, z) - BS * 0.5;
+      const n = Math.sin(gx * 0.55) + Math.cos(gz * 0.45) + Math.sin((gx + gz) * 0.3);
+      const hc = Math.max(1, Math.round(2.2 + n * 1.2 + gx * 0.08));
+      for (let k = 0; k < hc; k++) cubes.push([x, g0 + k * BS, z, k === hc - 1 ? snow : k === hc - 2 ? pick(dirt, gx + gz) : pick(stone, gx + gz + k)]);
+      hillTop.set(gx + ',' + gz, g0 + hc * BS);
+    }
+    const lamps = [];
+    const R2 = rngLocal(909);
+    for (let i = 0; i < 26; i++) {
+      const gx = 1 + Math.floor(R2() * 15), gz = 1 + Math.floor(R2() * 17), x = 130 + gx * BS, z = 8 + gz * BS, y = hillTop.get(gx + ',' + gz);
+      if (R2() < 0.22) { lamps.push([x, y, z]); continue; }
+      const th = 2 + Math.floor(R2() * 2);
+      for (let k = 0; k < th; k++) cubes.push([x, y + k * BS * 0.5 - BS * 0.25, z, wood, 0.5]);
+      const ly = y + th * BS * 0.5;
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (let k = 0; k < 2; k++) {
+        if (k === 1 && Math.abs(dx) + Math.abs(dz) === 2) continue;
+        cubes.push([x + dx * BS * 0.6, ly + k * BS * 0.6, z + dz * BS * 0.6, k === 1 ? snow : pick(leaf, dx + dz + i), 0.6]);
+      }
+    }
+    // frozen waterfall down the crag's south face
+    for (let k = 0; k < 6; k++) cubes.push([CX - 2, base - BS * 0.5 - k * BS, CZ + 11 * BS, k % 2 ? '#bfe0ff' : '#d8eeff']);
+    // build all blocks as one instanced mesh
+    const cm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ map: pix, emissive: '#3c3a5a', emissiveMap: pix }), cubes.length); // a little self-light so the faces away from the moon do not go black
+    const m4 = new THREE.Matrix4(), col = new THREE.Color();
+    cubes.forEach(([x, y, z, c, s = 1], i) => { const sz = BS * s; m4.makeScale(sz, sz, sz); m4.setPosition(x, y + sz * 0.5, z); cm.setMatrixAt(i, m4); cm.setColorAt(i, col.set(c)); });
+    cm.instanceMatrix.needsUpdate = true; if (cm.instanceColor) cm.instanceColor.needsUpdate = true; root.add(cm);
+    const lampMat = new THREE.MeshBasicMaterial({ color: '#ffd890', fog: false });
+    for (const [x, y, z] of lamps) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), lampMat); m.position.set(x, y + 0.45, z); root.add(m); const h = halo(root, V3(x, y + 0.6, z), '#ffc070', 4); h.material = h.material.clone(); h.material.fog = false; }
+    // the castle: faces west, over the valley
+    const c = new THREE.Group(); c.position.set(CX, base, CZ); c.rotation.y = -Math.PI / 2; c.scale.setScalar(1.35); root.add(c);
+    const wall = '#9a98b8', slate = '#30355a', lit = new THREE.MeshBasicMaterial({ color: '#ffcf7a', fog: false }), litDim = new THREE.MeshBasicMaterial({ color: '#e8a050', fog: false });
+    const win = (par, x, y, z, w, h, ry = 0, m = lit) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); q.position.set(x, y, z); q.rotation.y = ry; par.add(q); };
+    // great hall with tall windows
+    part(c, new THREE.BoxGeometry(16, 8, 7), wall, 0, 4, -1, 1, 1, 1, 0);
+    for (const sd of [-1, 1]) { const r = part(c, new THREE.BoxGeometry(16.6, 0.4, 4.6), slate, 0, 9.6, -1 + sd * 1.75, 1, 1, 1, 0); r.rotation.x = sd * 0.75; const sn = part(c, new THREE.BoxGeometry(16.7, 0.2, 4.0), snow, 0, 9.85, -1 + sd * 1.8, 1, 1, 1, 0); sn.rotation.x = sd * 0.75; }
+    for (let i = 0; i < 7; i++) { win(c, -6 + i * 2, 4.6, 2.52, 0.9, 2.6, 0, i % 3 === 1 ? litDim : lit); win(c, -6 + i * 2, 1.8, 2.52, 0.7, 1.2, 0, litDim); }
+    // towers of different heights with pointed slate roofs
+    const towers = [[-9, 1, 2.2, 15], [9, 1, 2.2, 13], [-5, -5, 1.6, 19], [5, -5, 1.7, 17], [0, -3.5, 2.5, 24], [-12, 4, 1.3, 9], [12, 4, 1.3, 10], [2.5, 3.5, 1.0, 12]];
+    const tops = [];
+    towers.forEach(([x, z, r, h], i) => {
+      part(c, new THREE.CylinderGeometry(r, r * 1.08, h, 12), wall, x, h / 2, z, 1, 1, 1, 0);
+      part(c, new THREE.CylinderGeometry(r * 1.18, r * 1.18, 0.6, 12), '#7a7898', x, h + 0.1, z, 1, 1, 1, 0);
+      part(c, new THREE.ConeGeometry(r * 1.25, r * 3.2, 12), slate, x, h + 0.4 + r * 1.6, z, 1, 1, 1, 0);
+      part(c, new THREE.ConeGeometry(r * 0.55, r * 1.2, 12), snow, x, h + 0.4 + r * 2.6, z, 1, 1, 1, 0);
+      for (let k = 0; k < Math.floor(h / 4); k++) win(c, x, 3 + k * 3.6 + (i % 2), z + r + 0.02, 0.45, 1.0, 0, (k + i) % 3 ? lit : litDim);
+      tops.push(V3(x, h + r * 3.6, z));
+    });
+    // front wall with battlements and a lit gate
+    part(c, new THREE.BoxGeometry(22, 3.2, 1.2), wall, 0, 1.6, 6, 1, 1, 1, 0);
+    for (let i = 0; i < 12; i++) part(c, new THREE.BoxGeometry(0.9, 0.8, 1.2), wall, -10.5 + i * 1.9, 3.6, 6, 1, 1, 1, 0);
+    part(c, new THREE.BoxGeometry(22.2, 0.18, 1.3), snow, 0, 3.25, 6, 1, 1, 1, 0);
+    win(c, 0, 1.3, 6.62, 2.0, 2.6, 0, litDim);
+    // warm glow around the windows, seen from far away
+    for (const [x, y, z, s] of [[0, 4.6, 3.5, 14], [-9, 8, 3.5, 6], [9, 7, 3.5, 6], [0, 14, -1, 8], [0, 1.4, 7.5, 6]]) { const h = halo(c, V3(x, y, z), '#ffb860', s); h.material = h.material.clone(); h.material.fog = false; h.material.opacity = 0.55; }
+    addLight(V3(CX - 9, base + 4, CZ), '#ffbe6a', 1.6, 26, 0.2);
+    // floating candles over the courtyard in front of the hall
+    const candles = new THREE.Group(); c.add(candles);
+    const wax = new THREE.MeshBasicMaterial({ color: '#f4ecd8', fog: false }), flame = new THREE.MeshBasicMaterial({ color: '#ffd070', fog: false });
+    const cl = [];
+    for (let i = 0; i < 40; i++) {
+      const g = new THREE.Group(); g.position.set((R2() - 0.5) * 18, 6 + R2() * 9, 2.5 + R2() * 6); candles.add(g);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.5, 6), wax); g.add(m);
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 4), flame); f.position.y = 0.33; f.scale.y = 1.6; g.add(f);
+      const h = halo(g, V3(0, 0.35, 0), '#ffc070', 1.1); h.material = h.material.clone(); h.material.fog = false;
+      cl.push({ g, y: g.position.y, ph: R2() * 6.28 });
+    }
+    // owls circling the towers
+    const owls = [];
+    for (let i = 0; i < 4; i++) {
+      const g = new THREE.Group(); root.add(g);
+      part(g, new THREE.SphereGeometry(0.35, 8, 6), '#6a5a4a', 0, 0, 0, 1, 0.9, 1.4, 0);
+      const wl = new THREE.Group(), wr = new THREE.Group(); g.add(wl, wr);
+      part(wl, new THREE.BoxGeometry(1.2, 0.06, 0.5), '#5a4a3a', -0.6, 0, 0, 1, 1, 1, 0); part(wr, new THREE.BoxGeometry(1.2, 0.06, 0.5), '#5a4a3a', 0.6, 0, 0, 1, 1, 1, 0);
+      owls.push({ g, wl, wr, r: 10 + i * 4, h: 22 + i * 3, sp: 0.18 + i * 0.05, ph: i * 1.7 });
+    }
+    c.updateMatrixWorld(true);
+    const worldTop = tops.map((v) => c.localToWorld(v.clone()));
+    upd((t, dt) => {
+      for (const k of cl) { k.g.position.y = k.y + Math.sin(t * 0.6 + k.ph) * 0.25; }
+      for (const o of owls) {
+        const a = t * o.sp + o.ph, x = CX + Math.cos(a) * o.r, z = CZ + Math.sin(a) * o.r;
+        o.g.position.set(x, base + o.h + Math.sin(t * 0.7 + o.ph) * 1.5, z);
+        o.g.rotation.y = -a; const f = Math.sin(t * 7 + o.ph) * 0.6 * (Math.sin(t * 0.5 + o.ph) > 0 ? 1 : 0.2);
+        o.wl.rotation.z = f; o.wr.rotation.z = -f;
+      }
+      // little sparks of magic drifting up from the tower tips
+      if (Math.random() < dt * (G.cozy ? 6 : 2)) { const p = worldTop[Math.floor(Math.random() * worldTop.length)]; G.glow.emit({ x: p.x, y: p.y, z: p.z, vx: (Math.random() - 0.5) * 0.6, vy: 0.8 + Math.random(), vz: (Math.random() - 0.5) * 0.6, drag: 0.4, life: 3, size: 0.25, col: [[0.6, 0.8, 1], [0.8, 0.6, 1], [1, 0.85, 0.5]][Math.floor(Math.random() * 3)] }); }
+    });
+    // a lantern path from the castle gate down the crag to the valley
+    const gate = c.localToWorld(V3(0, 0, 8));
+    for (let i = 0; i < 9; i++) {
+      const k = i / 8, x = lerpN(gate.x - 1, 124, k), z = gate.z + Math.sin(k * 6) * 4, y = Math.max(farY(x, z), lerpN(base, farY(124, z), Math.min(1, k * 1.2)));
+      part(root, new THREE.CylinderGeometry(0.06, 0.06, 1.6, 5), '#3a2a24', x, y + 0.8, z, 1, 1, 1, 0);
+      const l = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.3), lampMat); l.position.set(x, y + 1.7, z); root.add(l);
+      const h = halo(root, V3(x, y + 1.7, z), '#ffb860', 2.2); h.material = h.material.clone(); h.material.fog = false;
+    }
+    G.castle = { x: CX, y: base, z: CZ };
+  }
+
   // ------------------------------------------------------------- sky lanterns drifting up over the lake
   {
     const lan = [];
@@ -356,15 +486,16 @@ export function buildOutskirts({ W, G, root, addLight, act, circ, groundY }) {
 
   // ------------------------------------------------------------- the shots for the fireside film
   const H = G.cozyHome;
-  G.cozyShots = [
-    { dur: 26, song: 'cottage', p0: [H.x - 3.6, 2.6, H.z - 3.8], p1: [H.x - 3.4, 2.9, H.z + 4.0], l0: [H.x + 20, -2, H.z + 2], l1: [H.x + 24, -3, H.z - 2] },
-    { dur: 24, song: 'cottage', p0: [H.x + 2.6, 1.0, H.z + 1.4], p1: [H.x + 2.2, 1.2, H.z + 0.6], l0: [H.x, 0.9, H.z + 0.2], l1: [H.x, 0.8, H.z + 0.2] },
-    { dur: 30, song: 'parlor', p0: [64, 2, -18], p1: [68, 1, -6], l0: [101, -9, -6], l1: [101, -9, -4] },
+  G.cozyShots = [ // landscape only: the fox stays out of the picture
+    { dur: 30, song: 'parlor', p0: [64, 2, -18], p1: [68, 1, -6], l0: [110, -2, -10], l1: [120, 4, -16] },
+    { dur: 32, song: 'candles', p0: [94, -5, -32], p1: [97, -4.5, -16], l0: [150, 24, -22], l1: [150, 22, -22] },
     { dur: 28, song: 'parlor', p0: [86, -6.5, -16], p1: [88, -6.5, 4], l0: [101, -9.8, -6], l1: [101, -9.8, -6] },
     { dur: 28, song: 'candles', train: true, p0: [108, -7, 10], p1: [109, -6.5, -2], l0: [119, -8, -30], l1: [119, -8, 20] },
-    { dur: 28, song: 'candles', p0: [44, 10, -13], p1: [14, 10.5, -14], l0: [6, 2, -8], l1: [-14, 2, -8] },
-    { dur: 30, song: 'attic', p0: [80, -2, 14], p1: [76, -1, 4], l0: [92, -6, 30], l1: [87, -6, 27] },
-    { dur: 30, song: 'attic', p0: [H.x + 3.5, 1.2, H.z + 4.5], p1: [H.x + 4.5, 1.0, H.z + 2.5], l0: [H.x + 50, 45, H.z - 90], l1: [H.x + 30, 60, H.z - 110] },
+    { dur: 30, song: 'attic', p0: [122, 16, -2], p1: [126, 18, -12], l0: [150, 26, -20], l1: [150, 24, -24] },
+    { dur: 30, song: 'attic', p0: [116, -2, 18], p1: [119, 0, 30], l0: [146, 2, 24], l1: [146, 4, 32] },
+    { dur: 28, song: 'cottage', p0: [44, 10, -13], p1: [14, 10.5, -14], l0: [6, 2, -8], l1: [-14, 2, -8] },
+    { dur: 30, song: 'cottage', p0: [80, -2, 14], p1: [76, -1, 4], l0: [92, -6, 30], l1: [87, -6, 27] },
+    { dur: 30, song: 'candles', p0: [72, -3, -12], p1: [76, -2, -4], l0: [130, 50, -60], l1: [120, 62, -80] },
     { dur: 26, song: 'cottage', p0: [-56, 3, 6], p1: [-62, 3, 3], l0: [-82, 0, -6], l1: [-82, 0, -8] },
   ];
 }
@@ -385,3 +516,4 @@ function mergeGeos(list) {
 }
 function rngLocal(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 function approach(a, b, rate) { return a + (b - a) * Math.min(1, rate); }
+function lerpN(a, b, k) { return a + (b - a) * k; }
