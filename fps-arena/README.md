@@ -30,6 +30,17 @@ npm run build   # oder: node build.mjs  →  dist/index.html
 | Scoreboard | Tab |
 | Pause | Esc / P |
 
+## iPad / Touch
+
+Auf iPad und anderen Touch-Geräten erscheinen automatisch Bildschirm-Steuerelemente. Am besten im Querformat spielen.
+
+- **Linke Bildschirmhälfte:** Daumen-Stick zum Laufen. Den Stick über den Rand nach vorn schieben, um zu sprinten.
+- **Rechte Seite wischen:** umsehen. Auch der FIRE-Button dreht beim Halten und Ziehen die Kamera.
+- **Buttons:** FIRE (zweiter Knopf links), AIM (Tippen schaltet um), JUMP, SLIDE (Ducken bzw. Slide), R (Nachladen), ⇄ (Waffe wechseln), G (Equipment), V (Nahkampf), ☰ (Scoreboard), II (Pause).
+- Tipp: In Safari „Zum Home-Bildschirm“ hinzufügen, dann läuft das Spiel im Vollbild.
+
+Wenn ein Browser die Maussperre (Pointer Lock) blockiert, etwa in eingebetteten Vorschauen, läuft das Spiel trotzdem: Die Maus steuert dann ohne Sperre. Esc pausiert.
+
 ## Inhalt
 
 - **Movement:** Sprint, Tactical Sprint, Slide mit Boost, Slide Cancel, Bunny Hopping mit Chain-Bonus, Air Strafing, Momentum, Coyote Time und Jump Buffer, FOV-Kick, Kamera-Bob und Tilt.

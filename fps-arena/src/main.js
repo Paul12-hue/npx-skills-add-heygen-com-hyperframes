@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { settings, saveSettings } from './settings.js';
 import { input } from './input.js';
+import { TouchControls } from './touch.js';
 import { audio } from './audio.js';
 import { World } from './world.js';
 import { Game } from './game.js';
@@ -33,12 +34,22 @@ class App {
     this.menuT = 0;
     this.setMenuMap(settings.play.map);
     this.menu = new Menu(this);
+    this.softLock = false;
+    this.touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0);
+    this.touchUI = new TouchControls(this);
+    if (this.touch && !settings.touchDefaults) {
+      // tablets: lighter default graphics, auto-saved once
+      settings.touchDefaults = true; settings.quality = 'medium'; saveSettings(); this.applySettings();
+    }
+    if (this.touch) { document.body.classList.add('touch'); $('click-to-play').textContent = 'TAP TO PLAY'; }
     this.resize();
     window.addEventListener('resize', () => this.resize());
     document.addEventListener('pointerlockchange', () => this.onLockChange());
-    this.canvas.addEventListener('click', () => this.requestLock());
-    $('click-to-play').addEventListener('click', () => this.requestLock());
+    this.canvas.addEventListener('click', () => { if (!this.isLocked()) this.requestLock(true); });
+    $('click-to-play').addEventListener('click', () => this.requestLock(true));
+    document.addEventListener('pointerlockerror', () => { if (this.lockGesture && this.state === 'game') this.enableSoftLock(); });
     document.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && this.softLock && this.state === 'game') this.pause();
       if (e.code === 'Escape' && this.state === 'paused' && this.menu.current === 'pause') { /* browser already released lock */ }
       if (e.code === 'KeyP' && this.state === 'game') this.pause();
     });
@@ -98,6 +109,9 @@ class App {
   quitToMenu() {
     if (this.game) { this.game.dispose(); this.game = null; }
     this.state = 'menu';
+    this.softLock = false;
+    this.touchUI.setVisible(false);
+    this.canvas.style.cursor = '';
     this.hud.show(false);
     $('click-to-play').style.display = 'none';
     if (document.pointerLockElement) document.exitPointerLock();
@@ -108,7 +122,10 @@ class App {
   pause() {
     if (this.state !== 'game' || !this.game || this.game.state === 'ended') return;
     this.state = 'paused';
+    this.softLock = false;
     input.clear();
+    this.touchUI.setVisible(false);
+    this.canvas.style.cursor = '';
     this.menu.show('pause');
     if (document.pointerLockElement) document.exitPointerLock();
   }
@@ -117,19 +134,39 @@ class App {
     if (!this.game) return;
     this.state = 'game';
     this.menu.hide();
-    this.requestLock();
+    this.requestLock(true);
     if (!this.isLocked()) $('click-to-play').style.display = 'block';
   }
 
-  isLocked() { return document.pointerLockElement === this.canvas || this.forceLock; }
+  isLocked() { return document.pointerLockElement === this.canvas || this.forceLock || this.softLock; }
 
-  requestLock() {
+  // gesture: true when called directly from a click/tap, so a refusal can fall back to unlocked play
+  requestLock(gesture = false) {
     if (this.state !== 'game') return;
     if (this.game && this.game.state === 'ended') return;
+    if (this.touch) { this.enableSoftLock(); return; }
+    this.lockGesture = gesture;
+    const fail = () => { if (gesture && !this.isLocked() && this.state === 'game') this.enableSoftLock(); };
     try {
       const r = this.canvas.requestPointerLock({ unadjustedMovement: true });
-      if (r && r.catch) r.catch(() => { try { this.canvas.requestPointerLock(); } catch (e) { /* */ } });
-    } catch (e) { try { this.canvas.requestPointerLock(); } catch (e2) { /* */ } }
+      if (r && r.catch) r.catch(() => {
+        try { const r2 = this.canvas.requestPointerLock(); if (r2 && r2.catch) r2.catch(fail); } catch (e) { fail(); }
+      });
+    } catch (e) { try { this.canvas.requestPointerLock(); } catch (e2) { fail(); } }
+    // some sandboxed frames ignore the request silently
+    if (gesture) setTimeout(fail, 700);
+  }
+
+  // Play without pointer lock (blocked by the page frame/browser, or touch devices)
+  enableSoftLock() {
+    if (this.softLock || this.state !== 'game') return;
+    this.softLock = true;
+    this.onLockChange();
+    if (this.touch) this.touchUI.setVisible(true);
+    else {
+      this.canvas.style.cursor = 'none';
+      if (!this.softLockHinted) { this.softLockHinted = true; this.hud.message('MOUSE LOCK BLOCKED: OPEN THE FILE DIRECTLY FOR FULL MOUSE CONTROL', 'info'); }
+    }
   }
 
   onLockChange() {
@@ -147,6 +184,10 @@ class App {
     if (!(dt > 0)) dt = 0.016;
     dt = Math.min(dt, 0.05);
     input.locked = this.isLocked();
+    const playing = this.state === 'game' && this.game && this.game.state !== 'ended';
+    this.touchUI.setVisible(this.touch && this.softLock && playing);
+    const cur = !this.touch && this.softLock && playing ? 'none' : '';
+    if (this.canvas.style.cursor !== cur) this.canvas.style.cursor = cur;
     if (this.state === 'game' && this.game) {
       this.game.update(dt);
       this.game.render();
