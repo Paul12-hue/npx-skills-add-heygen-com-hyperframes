@@ -202,3 +202,4 @@ class App {
 
 const app = new App();
 window.__arena = app;
+app.input = input; // debug / automation hook
