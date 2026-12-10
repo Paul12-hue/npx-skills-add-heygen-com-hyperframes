@@ -6,6 +6,7 @@ import { buildTown } from './town.js';
 import { buildQuests } from './quests.js';
 import { buildLife } from './life.js';
 import { buildOutskirts } from './outskirts.js';
+import { inCozyView } from './cozyshots.js';
 import { COL, flatFace, MAT, Batch, boxG, tr, wobble, boxMap, snowCap, icicles, drift, fir, bareTree, lampPost, fence, barrel, crate, bench, halo, pool, Fire, V3, toon } from './build.js';
 import { part, bird, owl } from './chars.js';
 
@@ -438,10 +439,12 @@ export function buildVillage(scene, G) {
   // ----------------------------------------------- far hills and forest
   {
     const r = rng(404);
-    for (let i = 0; i < 150; i++) { const x = -100 + r() * 200, z = -50 - r() * 30; fir(B, x, z, 5 + r() * 6, i + 900, { col: '#26404c', tiers: 4 }); }
-    for (let i = 0; i < 18; i++) fir(B, 52 + r() * 14, -6 - r() * 30, 4 + r() * 4, 1300 + i);
-    for (let i = 0; i < 30; i++) fir(B, -90 + r() * 180, 20 + r() * 14, 4 + r() * 5, 1500 + i);
-    for (let i = 0; i < 14; i++) fir(B, -62 + r() * 10, -14 - r() * 30, 4 + r() * 4, 1700 + i);
+    // trees that would stand in the picture of the cosy film are left out
+    const tree = (x, z, h, seed, o) => { if (!inCozyView(x, z, h, groundY(x, z))) fir(B, x, z, h, seed, o); };
+    for (let i = 0; i < 150; i++) { const x = -100 + r() * 200, z = -50 - r() * 30; tree(x, z, 5 + r() * 6, i + 900, { col: '#26404c', tiers: 4 }); }
+    for (let i = 0; i < 18; i++) tree(52 + r() * 14, -6 - r() * 30, 4 + r() * 4, 1300 + i);
+    for (let i = 0; i < 30; i++) tree(-90 + r() * 180, 20 + r() * 14, 4 + r() * 5, 1500 + i);
+    for (let i = 0; i < 14; i++) tree(-62 + r() * 10, -14 - r() * 30, 4 + r() * 4, 1700 + i);
   }
 
   // ------------------------------------------------------------------ props
