@@ -246,6 +246,14 @@ export class Bot {
       this.repathT -= 0.3;
       return;
     }
+    // objective modes: focused bots go to / hold the zone instead of chasing ghosts
+    const obj = g.mode.objectiveFor ? g.mode.objectiveFor(this) : null;
+    if (obj) {
+      const inZone = Math.hypot(this.pos.x - obj.x, this.pos.z - obj.z) < obj.r && Math.abs(this.pos.y - obj.y) < 2.5;
+      if (inZone) { if (this.goalKind !== 'objective') { this.goalKind = 'objective'; this.path = null; this.goal = null; } return; }
+      if (this.goalKind !== 'objective' || !this.path) this.pickRoam();
+      return;
+    }
     // 3) lost target recently: flank or hunt
     if (this.lastSeen && this.time - this.lastSeenTime < 6) {
       if (this.goalKind !== 'hunt' && this.goalKind !== 'flank') {

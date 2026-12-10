@@ -21,7 +21,7 @@ export class NavGrid {
     const cand = new Array(this.nx * this.nz);
     for (const b of col.boxes) {
       const top = b.max[1];
-      if (top <= this.killY + 0.5) continue;
+      if (top <= this.killY + 0.5 || b.mat === 'fence') continue;
       // every column whose agent footprint touches the box top
       const ix0 = Math.max(0, Math.ceil((b.min[0] - AGENT_R - this.minX) / CS - 0.5));
       const ix1 = Math.min(this.nx - 1, Math.floor((b.max[0] + AGENT_R - this.minX) / CS - 0.5));

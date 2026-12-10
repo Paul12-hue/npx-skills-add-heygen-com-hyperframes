@@ -152,6 +152,7 @@ export class CollisionWorld {
           const b = arr[i];
           if (b._s === s) continue;
           b._s = s;
+          if (b.mat === 'fence') continue; // movement-only blocker
           const hit = rayBox(ox, oy, oz, dx, dy, dz, b.min, b.max, bestT);
           if (hit !== null && hit < bestT) { bestT = hit; best = b; }
         }

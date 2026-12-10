@@ -4,6 +4,7 @@ import { settings, saveSettings, resetSettings, KEY_LABELS, keyName } from './se
 import { WEAPONS, PRIMARIES, SECONDARIES, EQUIPMENT, SKINS, CROSSHAIRS, MODES, DIFFICULTY } from './config.js';
 import { MAP_LIST } from './maps.js';
 import { buildWeapon } from './models.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { audio } from './audio.js';
 import { input } from './input.js';
 
@@ -196,8 +197,14 @@ export class Menu {
       r.setSize(640, 360, false);
       r.outputColorSpace = THREE.SRGBColorSpace;
       r.toneMapping = THREE.ACESFilmicToneMapping;
+      r.toneMappingExposure = 1.15;
       const scene = new THREE.Scene();
+      const pm = new THREE.PMREMGenerator(r);
+      scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environmentIntensity = 0.9;
+      pm.dispose();
       scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.6));
+      const d0 = new THREE.DirectionalLight(0xffffff, 1.4); d0.position.set(0, 0.5, 3); scene.add(d0);
       const d1 = new THREE.DirectionalLight(0xffffff, 2.2); d1.position.set(2, 3, 2); scene.add(d1);
       const d2 = new THREE.DirectionalLight(0x88aaff, 1.2); d2.position.set(-3, 1, -2); scene.add(d2);
       const cam = new THREE.PerspectiveCamera(30, 16 / 9, 0.01, 20);
@@ -211,7 +218,7 @@ export class Menu {
     const box = new THREE.Box3().setFromObject(m.root);
     const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
     m.root.position.sub(c);
-    const s = 1.1 / Math.max(size.x, size.y, size.z);
+    const s = 1.35 / Math.max(size.x, size.y, size.z);
     const g = new THREE.Group(); g.add(m.root); g.scale.setScalar(s);
     pv.holder.add(g);
   }
@@ -220,7 +227,8 @@ export class Menu {
     for (const pv of this.previews) {
       const canvas = pv.r.domElement;
       if (!canvas.offsetParent) continue;
-      pv.holder.rotation.y += dt * 0.5;
+      pv.t = (pv.t || 0) + dt;
+      pv.holder.rotation.y = -Math.PI / 2 + Math.sin(pv.t * 0.6) * 0.55;
       pv.holder.rotation.x = Math.sin(performance.now() / 2000) * 0.08;
       pv.r.render(pv.scene, pv.cam);
     }

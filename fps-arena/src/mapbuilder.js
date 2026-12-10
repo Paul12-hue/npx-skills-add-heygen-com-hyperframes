@@ -34,6 +34,9 @@ export class MapBuilder {
   // Invisible blocker
   clip(x0, y0, z0, x1, y1, z1) { return this.box(x0, y0, z0, x1, y1, z1, 'clip', { visual: false }); }
 
+  // Invisible movement-only blocker (bullets and sight pass through), e.g. above roof ledges
+  fence(x0, y0, z0, x1, y1, z1) { return this.box(x0, y0, z0, x1, y1, z1, 'fence', { visual: false }); }
+
   light(x, y, z, color = 0xffffff, intensity = 8, dist = 18) { this.lights.push({ x, y, z, color, intensity, dist }); }
 
   spawn(team, x, y, z, yaw = 0) { this.spawns[team].push({ x, y, z, yaw }); }

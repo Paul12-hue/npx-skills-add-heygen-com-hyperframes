@@ -348,6 +348,8 @@ export class Game {
     this.result = result;
     audio.announce(result.playerWon ? 'win' : 'lose');
     this.hud.matchEnd(this, result);
+    // free the cursor so the end-screen buttons can be used
+    if (document.pointerLockElement) document.exitPointerLock();
   }
 
   // ---------------------------------------------------------------- frame

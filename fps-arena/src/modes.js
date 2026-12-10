@@ -181,7 +181,7 @@ class Hardpoint extends BaseMode {
   }
   objectiveFor(bot) {
     let f = this.botFocus.get(bot);
-    if (f === undefined || Math.random() < 0.05) { f = Math.random() < 0.72; this.botFocus.set(bot, f); }
+    if (f === undefined || this.game.time > (bot._focusUntil || 0)) { f = Math.random() < 0.72; bot._focusUntil = this.game.time + 12 + Math.random() * 10; this.botFocus.set(bot, f); }
     return f ? this.zone : null;
   }
   inZone(c) {

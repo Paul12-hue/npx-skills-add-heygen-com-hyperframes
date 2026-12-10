@@ -7,7 +7,7 @@ export const MAP_LIST = [
   { id: 'town', name: 'Training Town', type: 'Suburb', size: 'Small', desc: 'Symmetric suburb with two houses facing off across a cul-de-sac. Fast and chaotic.' },
   { id: 'desert', name: 'Dune Outpost', type: 'Desert', size: 'Large', desc: 'Sun-baked outpost with containers, watchtowers and a fortified compound.' },
   { id: 'facility', name: 'Helix Labs', type: 'Facility', size: 'Medium', desc: 'Night-time research complex with neon labs, roof bridges and a central atrium.' },
-  { id: 'rooftops', name: 'Skyline', type: 'Rooftops', size: 'Medium', desc: 'High-rise rooftops connected by bridges. Mind the gaps — falling is fatal.' },
+  { id: 'rooftops', name: 'Skyline', type: 'Rooftops', size: 'Medium', desc: 'High-rise rooftops linked by bridges and stairways. Long sightlines, vertical fights.' },
 ];
 
 export function buildMap(id) {
@@ -456,7 +456,8 @@ function rooftops() {
     m.box(x0, 0, z0, x1, y - 0.3, z1, wall);
     m.box(x0, y - 0.3, z0, x1, y, z1, mat);
   };
-  const ledge = (x0, z0, x1, z1, y) => m.box(x0, y, z0, x1, y + 0.7, z1, 'trim');
+  const ledge = (x0, z0, x1, z1, y) => { m.box(x0, y, z0, x1, y + 0.7, z1, 'trim'); m.fence(x0, y + 0.7, z0, x1, y + 2.6, z1); };
+  const rail = (x0, y0, z0, x1, y1, z1) => { m.box(x0, y0, z0, x1, y1, z1, 'railing'); m.fence(x0, y1, z0, x1, Math.max(y1 + 1.8, 15), z1); };
 
   // A roof (west) y=10
   roof(-38, -12, -22, 12, 10);
@@ -496,25 +497,27 @@ function rooftops() {
   for (const s of [-1, 1]) {
     const x0 = s < 0 ? -28 : 24, x1 = s < 0 ? -24 : 28;
     m.box(x0, 9.7, -17, x1, 10, -12, 'grate');
-    m.box(x0 - 0.15, 10, -17, x0, 11, -12, 'railing'); m.box(x1, 10, -17, x1 + 0.15, 11, -12, 'railing');
+    rail(x0 - 0.15, 10, -17, x0, 11, -12); rail(x1, 10, -17, x1 + 0.15, 11, -12);
     // to south roof (y=11): ramp of steps
     m.box(x0, 9.7, 12, x1, 10, 13.5, 'grate');
     m.stairs(x0, 13.5, x1, 17, '+z', 9.7, 11, 'grate', 0.35);
-    m.box(x0 - 0.15, 10, 12, x0, 11.5, 17, 'railing'); m.box(x1, 10, 12, x1 + 0.15, 11.5, 17, 'railing');
+    rail(x0 - 0.15, 10, 12, x0, 11.5, 17); rail(x1, 10, 12, x1 + 0.15, 11.5, 17);
   }
   // bridges to the central tower (stairs up to 13)
   for (const s of [-1, 1]) {
     const xa = s * 22, xb = s * 13;
     m.box(Math.min(xa, xb), 9.7, -1.5, Math.max(xa, xb), 10, 1.5, 'grate');
     m.stairs(s < 0 ? -13 : 8, -1.5, s < 0 ? -8 : 13, 1.5, s < 0 ? '+x' : '-x', 9.7, 13, 'metal', 0.4);
-    m.box(Math.min(xa, s * 8), 10, -1.65, Math.max(xa, s * 8), 11, -1.5, 'railing');
-    m.box(Math.min(xa, s * 8), 10, 1.5, Math.max(xa, s * 8), 11, 1.65, 'railing');
+    rail(Math.min(xa, s * 8), 10, -1.65, Math.max(xa, s * 8), 11, -1.5);
+    rail(Math.min(xa, s * 8), 10, 1.5, Math.max(xa, s * 8), 11, 1.65);
   }
   // north roof (10) -> tower (13) and south roof (11) -> tower
   m.box(-1.5, 9.7, -17, 1.5, 10, -13, 'grate');
   m.stairs(-1.5, -13, 1.5, -8, '+z', 9.7, 13, 'metal', 0.4);
+  rail(-1.65, 10, -17, -1.5, 11, -8); rail(1.5, 10, -17, 1.65, 11, -8);
   m.box(-1.5, 10.7, 13, 1.5, 11, 17, 'grate');
   m.stairs(-1.5, 8, 1.5, 13, '-z', 10.7, 13, 'metal', 0.4);
+  rail(-1.65, 11, 8, -1.5, 12, 17); rail(1.5, 11, 8, 1.65, 12, 17);
   // props on A/B roofs
   for (const s of [-1, 1]) {
     const X = (v) => v * s;
