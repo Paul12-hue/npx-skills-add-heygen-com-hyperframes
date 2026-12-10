@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARENA — Tactical Arena Shooter</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+
+  <!-- ============================ HUD ============================ -->
+  <div id="hud">
+    <canvas id="crosshair" width="200" height="200"></canvas>
+    <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+    <div id="dmg-indicators"></div>
+    <div id="dmg-numbers"></div>
+    <div id="scope"><div class="scope-ring"></div><div class="scope-h"></div><div class="scope-v"></div></div>
+    <div id="low-health"></div>
+    <div id="hurt-flash"></div>
+    <div id="heal-flash"></div>
+    <div id="flash-overlay"></div>
+
+    <div id="topleft"><canvas id="minimap" width="180" height="180"></canvas></div>
+    <div id="scorebar"></div>
+    <div id="killfeed"></div>
+    <div id="messages"></div>
+    <div id="medal"></div>
+    <div id="countdown"></div>
+    <div id="banner"></div>
+
+    <div id="bottomleft">
+      <div id="hp-row"><div id="hp-num">100</div><div id="hp-bar"><div id="hp-fill"></div></div></div>
+      <div id="tac"><span>TAC SPRINT</span><div id="tac-bar"><div id="tac-fill"></div></div></div>
+      <div id="speed"></div>
+    </div>
+    <div id="bottomright">
+      <div id="slots"></div>
+      <div id="weapon-name">M4</div>
+      <div id="ammo"><span id="ammo-mag">30</span><span class="sep">/</span><span id="ammo-res">150</span><span id="weapon-mode">AUTO</span></div>
+      <div id="reload-bar"><div id="reload-fill"></div></div>
+      <div id="equip"></div>
+    </div>
+    <div id="reload-hint"></div>
+    <div id="fps"></div>
+    <div id="scoreboard"></div>
+
+    <div id="death-screen">
+      <div id="death-by"></div>
+      <div id="death-weapon"></div>
+      <div id="death-hp"></div>
+      <div id="death-timer"></div>
+    </div>
+
+    <div id="end-screen">
+      <div id="end-title">VICTORY</div>
+      <div id="end-sub"></div>
+      <div id="end-stats"></div>
+      <div id="end-board"></div>
+      <div class="end-actions">
+        <button class="btn primary" id="btn-again">PLAY AGAIN</button>
+        <button class="btn" id="btn-end-menu">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================ MENUS ============================ -->
+  <div id="menu">
+    <div class="menu-bg-shade"></div>
+    <div id="menu-main" class="screen show">
+      <div class="logo"><span class="logo-a">ARENA</span><span class="logo-b">TACTICAL ARENA SHOOTER</span></div>
+      <nav class="main-nav">
+        <button class="nav-item big" data-go="play"><span>PLAY</span><small>Quick match vs bots</small></button>
+        <button class="nav-item" data-go="loadout"><span>LOADOUT</span><small>Weapons, equipment, skins</small></button>
+        <button class="nav-item" data-go="weapons"><span>WEAPONS</span><small>Armory &amp; stats</small></button>
+        <button class="nav-item" data-go="maps"><span>MAP SELECT</span><small>Choose your battlefield</small></button>
+        <button class="nav-item" data-go="settings"><span>SETTINGS</span><small>Controls, video, audio</small></button>
+      </nav>
+      <div class="main-side">
+        <div class="card quick" id="quick-card"></div>
+        <div class="card tips">
+          <h4>MOVEMENT</h4>
+          <ul>
+            <li><b>Sprint</b> hold Shift · <b>Tactical sprint</b> double-tap Shift</li>
+            <li><b>Slide</b> press C while sprinting · <b>Slide cancel</b> jump or C again</li>
+            <li><b>Bunny hop</b> jump right as you land (or hold Space) and strafe in the air</li>
+            <li><b>Melee</b> V · <b>Equipment</b> G · <b>Swap</b> Q / mouse wheel</li>
+          </ul>
+        </div>
+      </div>
+      <div class="version">v1.0 · WebGL</div>
+    </div>
+
+    <div id="menu-play" class="screen">
+      <div class="screen-head"><button class="back" data-go="main">‹ BACK</button><h2>PLAY</h2></div>
+      <div class="play-grid">
+        <div class="col">
+          <h3>GAME MODE</h3>
+          <div id="mode-list" class="opt-list"></div>
+          <h3>BOT DIFFICULTY</h3>
+          <div id="diff-list" class="seg"></div>
+        </div>
+        <div class="col">
+          <h3>MAP</h3>
+          <div id="play-maps" class="map-mini-grid"></div>
+          <div class="row2">
+            <div><h3>BOTS</h3><div class="stepper"><button id="bots-minus">−</button><span id="bots-val">7</span><button id="bots-plus">+</button></div><small id="bots-note"></small></div>
+            <div><h3 id="limit-label">KILL LIMIT</h3><div id="limit-list" class="seg"></div></div>
+          </div>
+          <div class="summary" id="play-summary"></div>
+          <button class="btn primary huge" id="btn-start">START MATCH</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="menu-loadout" class="screen">
+      <div class="screen-head"><button class="back" data-go="main">‹ BACK</button><h2>LOADOUT</h2></div>
+      <div class="loadout-grid">
+        <div class="col">
+          <h3>PRIMARY</h3><div id="lo-primary" class="weapon-pick"></div>
+          <h3>SECONDARY</h3><div id="lo-secondary" class="weapon-pick"></div>
+          <h3>EQUIPMENT</h3><div id="lo-equip" class="weapon-pick small"></div>
+        </div>
+        <div class="col preview-col">
+          <div class="preview-box"><canvas id="weapon-preview" width="640" height="360"></canvas><div id="preview-name"></div></div>
+          <h3>SKIN — <span id="skin-for"></span></h3>
+          <div id="lo-skins" class="skin-list"></div>
+          <h3>CROSSHAIR</h3>
+          <div id="lo-cross" class="seg"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="menu-weapons" class="screen">
+      <div class="screen-head"><button class="back" data-go="main">‹ BACK</button><h2>WEAPONS</h2></div>
+      <div class="weapons-grid">
+        <div id="wp-list" class="wp-list"></div>
+        <div class="col preview-col">
+          <div class="preview-box"><canvas id="weapon-preview2" width="640" height="360"></canvas></div>
+          <div id="wp-stats"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="menu-maps" class="screen">
+      <div class="screen-head"><button class="back" data-go="main">‹ BACK</button><h2>MAP SELECT</h2></div>
+      <div id="map-grid" class="map-grid"></div>
+    </div>
+
+    <div id="menu-settings" class="screen">
+      <div class="screen-head"><button class="back" data-go="back-settings">‹ BACK</button><h2>SETTINGS</h2></div>
+      <div class="tabs" id="set-tabs">
+        <button data-tab="game" class="on">GAMEPLAY</button><button data-tab="video">VIDEO</button><button data-tab="audio">AUDIO</button><button data-tab="cross">CROSSHAIR</button><button data-tab="keys">CONTROLS</button>
+      </div>
+      <div id="set-body" class="set-body"></div>
+    </div>
+
+    <div id="menu-pause" class="screen">
+      <div class="pause-box">
+        <h2>PAUSED</h2>
+        <button class="btn primary" id="btn-resume">RESUME</button>
+        <button class="btn" id="btn-pause-settings">SETTINGS</button>
+        <button class="btn" id="btn-restart">RESTART MATCH</button>
+        <button class="btn danger" id="btn-quit">QUIT TO MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="click-to-play">CLICK TO PLAY</div>
+  <div id="loading"><div class="spinner"></div><div id="loading-text">BUILDING MAP…</div></div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,204 @@
+// Application bootstrap: renderer, menu background, match lifecycle, pointer lock, main loop.
+import * as THREE from 'three';
+import { settings, saveSettings } from './settings.js';
+import { input } from './input.js';
+import { audio } from './audio.js';
+import { World } from './world.js';
+import { Game } from './game.js';
+import { HUD } from './hud.js';
+import { Menu } from './menu.js';
+import { ViewModel } from './viewmodel.js';
+import { MAP_LIST } from './maps.js';
+import { MODES } from './config.js';
+
+const $ = (id) => document.getElementById(id);
+
+class App {
+  constructor() {
+    this.canvas = $('gl');
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.applySettings();
+    this.viewmodel = new ViewModel(this.renderer);
+    this.hud = new HUD();
+    this.state = 'menu';
+    this.game = null;
+    // menu background
+    this.menuScene = new THREE.Scene();
+    this.menuCam = new THREE.PerspectiveCamera(55, 1, 0.1, 900);
+    this.menuT = 0;
+    this.setMenuMap(settings.play.map);
+    this.menu = new Menu(this);
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    document.addEventListener('pointerlockchange', () => this.onLockChange());
+    this.canvas.addEventListener('click', () => this.requestLock());
+    $('click-to-play').addEventListener('click', () => this.requestLock());
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && this.state === 'paused' && this.menu.current === 'pause') { /* browser already released lock */ }
+      if (e.code === 'KeyP' && this.state === 'game') this.pause();
+    });
+    window.addEventListener('pointerdown', () => audio.init(), { once: true });
+    window.addEventListener('keydown', () => audio.init(), { once: true });
+    this.last = performance.now();
+    this.thumbQueue = MAP_LIST.map((m) => m.id);
+    requestAnimationFrame((t) => this.loop(t));
+  }
+
+  applySettings() {
+    const pr = Math.min(window.devicePixelRatio || 1, 2);
+    const scale = settings.quality === 'low' ? 0.6 : settings.quality === 'medium' ? 0.85 : 1;
+    this.renderer.setPixelRatio(pr * scale);
+    this.renderer.shadowMap.enabled = settings.quality !== 'low';
+    audio.applyVolumes();
+    this.resize();
+  }
+
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    if (this.menuCam) { this.menuCam.aspect = w / h; this.menuCam.updateProjectionMatrix(); }
+    if (this.game) this.game.resize(w, h);
+  }
+
+  setMenuMap(id) {
+    if (this.menuWorld && this.menuWorld.mapId === id) return;
+    if (this.menuWorld) { this.menuScene.remove(this.menuWorld.group); this.menuWorld.dispose(); }
+    this.menuWorld = new World(id, settings.quality, false);
+    this.menuScene.add(this.menuWorld.group);
+    this.menuScene.fog = this.menuWorld.fog;
+    this.menuScene.background = this.menuWorld.background;
+  }
+
+  // ---------------------------------------------------------------- match lifecycle
+  startMatch() {
+    $('loading').classList.add('show');
+    $('end-screen').classList.remove('show');
+    setTimeout(() => {
+      if (this.game) { this.game.dispose(); this.game = null; }
+      const p = settings.play;
+      const mode = MODES[p.mode];
+      const limit = mode.limits.includes(p.limit) ? p.limit : mode.defLimit;
+      saveSettings();
+      if (this.menuWorld) { this.menuScene.remove(this.menuWorld.group); this.menuWorld.dispose(); this.menuWorld = null; }
+      this.game = new Game(this.renderer, this.viewmodel, this.hud, { mode: p.mode, difficulty: p.difficulty, bots: p.bots, map: p.map, limit });
+      this.game.resize(window.innerWidth, window.innerHeight);
+      this.state = 'game';
+      this.menu.hide();
+      $('loading').classList.remove('show');
+      this.requestLock();
+      if (!this.isLocked()) $('click-to-play').style.display = 'block';
+    }, 30);
+  }
+
+  quitToMenu() {
+    if (this.game) { this.game.dispose(); this.game = null; }
+    this.state = 'menu';
+    this.hud.show(false);
+    $('click-to-play').style.display = 'none';
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.setMenuMap(settings.play.map);
+    this.menu.show('main');
+  }
+
+  pause() {
+    if (this.state !== 'game' || !this.game || this.game.state === 'ended') return;
+    this.state = 'paused';
+    input.clear();
+    this.menu.show('pause');
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  resume() {
+    if (!this.game) return;
+    this.state = 'game';
+    this.menu.hide();
+    this.requestLock();
+    if (!this.isLocked()) $('click-to-play').style.display = 'block';
+  }
+
+  isLocked() { return document.pointerLockElement === this.canvas || this.forceLock; }
+
+  requestLock() {
+    if (this.state !== 'game') return;
+    if (this.game && this.game.state === 'ended') return;
+    try {
+      const r = this.canvas.requestPointerLock({ unadjustedMovement: true });
+      if (r && r.catch) r.catch(() => { try { this.canvas.requestPointerLock(); } catch (e) { /* */ } });
+    } catch (e) { try { this.canvas.requestPointerLock(); } catch (e2) { /* */ } }
+  }
+
+  onLockChange() {
+    const locked = this.isLocked();
+    input.locked = locked;
+    if (locked) $('click-to-play').style.display = 'none';
+    else if (this.state === 'game' && this.game && this.game.state !== 'ended') this.pause();
+  }
+
+  // ---------------------------------------------------------------- loop
+  loop(t) {
+    requestAnimationFrame((tt) => this.loop(tt));
+    let dt = (t - this.last) / 1000;
+    this.last = t;
+    if (!(dt > 0)) dt = 0.016;
+    dt = Math.min(dt, 0.05);
+    input.locked = this.isLocked();
+    if (this.state === 'game' && this.game) {
+      this.game.update(dt);
+      this.game.render();
+    } else if (this.state === 'paused' && this.game) {
+      this.game.render();
+    } else {
+      this.renderMenu(dt);
+    }
+    if (this.menu && $('menu').style.display !== 'none') this.menu.animatePreviews(dt);
+    input.endFrame();
+  }
+
+  renderMenu(dt) {
+    // generate map thumbnails one per frame
+    if (this.thumbQueue.length) { this.makeThumb(this.thumbQueue.shift()); }
+    if (!this.menuWorld) return;
+    this.menuT += dt * 0.06;
+    const b = this.menuWorld.def.bounds;
+    const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
+    const r = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) * 0.42;
+    const baseY = this.menuWorld.def.killY > 0 ? 22 : 12;
+    this.menuCam.position.set(cx + Math.cos(this.menuT) * r, baseY + Math.sin(this.menuT * 0.7) * 2, cz + Math.sin(this.menuT) * r);
+    this.menuCam.lookAt(cx, this.menuWorld.def.killY > 0 ? 10 : 1, cz);
+    this.renderer.render(this.menuScene, this.menuCam);
+  }
+
+  makeThumb(id) {
+    const w = new World(id, 'low', false);
+    const scene = new THREE.Scene();
+    scene.add(w.group); scene.fog = w.fog; scene.background = w.background;
+    const b = w.def.bounds;
+    const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
+    const ext = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
+    const cam = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 900);
+    cam.position.set(cx + ext * 0.55, ext * 0.55 + (w.def.killY > 0 ? 12 : 0), cz + ext * 0.62);
+    cam.lookAt(cx, w.def.killY > 0 ? 9 : 0, cz);
+    const rt = new THREE.WebGLRenderTarget(480, 270, { samples: 4 });
+    rt.texture.colorSpace = THREE.SRGBColorSpace;
+    this.renderer.setRenderTarget(rt);
+    this.renderer.render(scene, cam);
+    const px = new Uint8Array(480 * 270 * 4);
+    this.renderer.readRenderTargetPixels(rt, 0, 0, 480, 270, px);
+    this.renderer.setRenderTarget(null);
+    const c = document.createElement('canvas'); c.width = 480; c.height = 270;
+    const g = c.getContext('2d');
+    const img = g.createImageData(480, 270);
+    for (let y = 0; y < 270; y++) img.data.set(px.subarray((269 - y) * 480 * 4, (270 - y) * 480 * 4), y * 480 * 4);
+    g.putImageData(img, 0, 0);
+    rt.dispose(); w.dispose();
+    this.menu.setThumb(id, c.toDataURL('image/jpeg', 0.85));
+  }
+}
+
+const app = new App();
+window.__arena = app;
