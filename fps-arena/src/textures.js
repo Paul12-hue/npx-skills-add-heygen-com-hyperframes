@@ -94,15 +94,47 @@ const PAINTERS = {
     const n = 16, w = s / n;
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) g.fillRect(i * w + 1, j * w + 1, w - 5, w - 5);
   },
+  // building facade: one tile = 2 storeys x 3 window bays (tile is 6 m, so 3 m floors and 2 m bays)
   windows(g, s, c, o) {
     g.fillStyle = hex(c); g.fillRect(0, 0, s, s);
-    speckle(g, s, c, 0.05, 1500, 2);
-    const n = 4;
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-      const lit = rnd() < (o.lit || 0.25);
-      g.fillStyle = lit ? (rnd() < 0.5 ? '#ffd890' : '#fff2c8') : (rnd() < 0.5 ? '#1c2a3c' : '#2a3a50');
-      g.fillRect(i * s / n + 8, j * s / n + 10, s / n - 16, s / n - 18);
-      g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(i * s / n + 8, j * s / n + 10, (s / n - 16) * 0.4, s / n - 18);
+    speckle(g, s, c, 0.06, 1800, 2);
+    const fh = s / 2, bw = s / 3;
+    for (let f = 0; f < 2; f++) {
+      const y0 = f * fh;
+      // spandrel band + panel joints
+      g.fillStyle = 'rgba(0,0,0,0.10)'; g.fillRect(0, y0 + fh * 0.8, s, fh * 0.2);
+      g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, y0 + fh * 0.8, s, 1.2);
+      g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(0, y0 + fh * 0.8 + 1.5, s, 1);
+      for (let i = 0; i < 3; i++) {
+        const x = i * bw, wx = x + bw * 0.16, ww = bw * 0.68, wy = y0 + fh * 0.12, wh = fh * 0.58;
+        // recess shadow / reveal
+        g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(wx - 3, wy - 3, ww + 6, wh + 5);
+        const lit = rnd() < (o.lit || 0.25), blinds = !lit && rnd() < 0.3;
+        if (lit) {
+          const gr = g.createLinearGradient(0, wy, 0, wy + wh); gr.addColorStop(0, '#fff4d8'); gr.addColorStop(0.5, '#f0c880'); gr.addColorStop(1, '#8a6a48');
+          g.fillStyle = gr;
+        } else {
+          // glass reflects the sky: bright at the top, darker towards the bottom
+          const gr = g.createLinearGradient(0, wy, 0, wy + wh); gr.addColorStop(0, '#9fb8d0'); gr.addColorStop(0.45, '#4a6078'); gr.addColorStop(1, '#1e2a38');
+          g.fillStyle = gr;
+        }
+        g.fillRect(wx, wy, ww, wh);
+        if (blinds) { g.fillStyle = 'rgba(220,210,190,0.85)'; const bh = wh * (0.3 + rnd() * 0.6); g.fillRect(wx, wy, ww, bh); g.fillStyle = 'rgba(0,0,0,0.12)'; for (let yy = wy; yy < wy + bh; yy += 3) g.fillRect(wx, yy, ww, 1); }
+        // diagonal reflection streak
+        g.save(); g.beginPath(); g.rect(wx, wy, ww, wh); g.clip();
+        g.fillStyle = 'rgba(255,255,255,0.10)'; g.beginPath(); g.moveTo(wx + ww * 0.1, wy + wh); g.lineTo(wx + ww * 0.45, wy); g.lineTo(wx + ww * 0.62, wy); g.lineTo(wx + ww * 0.27, wy + wh); g.fill();
+        g.restore();
+        // frame + mullion + transom
+        g.strokeStyle = '#3a3d42'; g.lineWidth = 2.2; g.strokeRect(wx, wy, ww, wh);
+        g.fillStyle = '#3a3d42'; g.fillRect(wx + ww / 2 - 1, wy, 2, wh); g.fillRect(wx, wy + wh * 0.28, ww, 1.6);
+        // sill with drip shadow
+        g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(wx - 4, wy + wh + 2, ww + 8, 3);
+        g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(wx - 4, wy + wh + 5, ww + 8, 3);
+        // rain streaks under the sill
+        g.fillStyle = 'rgba(0,0,0,0.05)'; for (let k = 0; k < 4; k++) g.fillRect(wx + rnd() * ww, wy + wh + 8, 1.5, fh * 0.12 * rnd());
+      }
+      // vertical panel joints between bays
+      g.fillStyle = 'rgba(0,0,0,0.14)'; for (let i = 0; i <= 3; i++) g.fillRect(i * bw - 0.6, y0, 1.2, fh);
     }
   },
   stripes(g, s, c, o) {
@@ -182,7 +214,7 @@ export function setTextureQuality(quality, maxAniso) {
 
 // relief strength of the derived normal map per pattern (0 = flat)
 const RELIEF = {
-  concrete: 2.2, asphalt: 2.6, brick: 6, planks: 3.5, crate: 3.5, corrugated: 7, tiles: 3.5, panel: 3.5, grate: 7,
+  concrete: 2.2, asphalt: 2.6, brick: 3.8, planks: 3.5, crate: 3.5, corrugated: 7, tiles: 3.5, panel: 3.5, grate: 7,
   windows: 2.5, stripes: 0.6, sand: 2.4, grass: 3, sandbag: 5, fence: 3.5, rack: 2.5, server: 2.5, helipad: 1.2,
   billboard: 0, camo: 0.6, noise: 1.6,
 };
@@ -305,7 +337,7 @@ const DEFS = {
   tile: ['tiles', 0xd6d2ca, 2, 0.6, 0], floorTile: ['tiles', 0x9aa3ad, 4, 0.55, 0.1, { n: 4, line: 0.7 }],
   panel: ['panel', 0xd8dde3, 2.4, 0.45, 0.15], darkpanel: ['panel', 0x2a303a, 2.4, 0.45, 0.3], techCrate: ['panel', 0x3a4250, 1.2, 0.5, 0.3],
   server: ['server', 0x1b1f26, 2.4, 0.4, 0.3],
-  grass: ['grass', 0x5f9a42, 4, 1, 0], grassDark: ['grass', 0x4b7c36, 8, 1, 0], planter: ['planks', 0x6a4a30, 1.5, 0.9, 0],
+  grass: ['grass', 0x6a8c48, 4, 1, 0], grassDark: ['grass', 0x557040, 8, 1, 0], planter: ['planks', 0x6a4a30, 1.5, 0.9, 0],
   roof: ['concrete', 0x5a5c60, 4, 0.95, 0], trim: ['concrete', 0xcfccc4, 2, 0.8, 0],
   barrier: ['stripes', 0xd8d6d0, 2, 0.8, 0, { c2: 0xc23b2c }], fence: ['fence', 0xc8b49a, 2, 0.9, 0],
   rack: ['rack', 0x333333, 4.5, 0.8, 0.1], grate: ['grate', 0x6f757c, 1.5, 0.6, 0.4], railing: ['noise', 0xd9a425, 1, 0.5, 0.3],

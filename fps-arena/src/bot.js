@@ -141,7 +141,7 @@ export class Bot {
   }
 
   hear(pos, source) {
-    if (!this.alive || source === this || !this.isEnemy(source)) return;
+    if (!this.alive || !source || source === this || !this.isEnemy(source)) return;
     const d = Math.hypot(pos.x - this.pos.x, pos.z - this.pos.z);
     if (d > this.P.hearing) return;
     if (this.targetVisible) return;
@@ -212,6 +212,7 @@ export class Bot {
     this.model.update(dt, {
       x: this.pos.x, y: this.pos.y, z: this.pos.z, yaw: this.yaw, pitch: this.pitch,
       speed: this.hspeed(), crouch: this.crouch, slide: this.sliding > 0, air: !this.grounded,
+      vx: this.vel.x, vz: this.vel.z, reloading: !!this.gun?.reloading,
     });
   }
 

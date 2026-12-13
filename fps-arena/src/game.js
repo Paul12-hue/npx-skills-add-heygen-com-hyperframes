@@ -1,6 +1,7 @@
 // Match runtime: world, combatants, hit detection, damage, kills, grenades, respawns, mode flow.
 import * as THREE from 'three';
 import { World } from './world.js';
+import { Physics } from './physics.js';
 import { Effects } from './effects.js';
 import { Player } from './player.js';
 import { Bot } from './bot.js';
@@ -38,6 +39,7 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 900);
     this.effects = new Effects(this.scene);
     viewmodel.setLighting(this.world.def.theme, this.world.envMap);
+    this.physics = new Physics(this, settings.quality);
     this.grenades = [];
     this.respawns = [];
     this.killStreakTimes = [];
@@ -91,8 +93,9 @@ export class Game {
       c.spawn(sp);
     }
     this.effects.clearDecals();
-    for (const g of this.grenades) this.scene.remove(g.mesh);
+    for (const g of this.grenades) { this.scene.remove(g.mesh); this.physics.removeBody(g.body); }
     this.grenades = [];
+    this.physics.resetProps();
     this.state = 'countdown'; this.countdown = 3.0;
     this.hud.clearDeath();
   }
@@ -108,6 +111,17 @@ export class Game {
       if (this.mode.teams && c.team === shooter.team) continue;
       const h = this.hitTest(c, origin, dir, bestT);
       if (h && h.t < bestT) { bestT = h.t; victim = c; part = h.part; }
+    }
+    // dynamic props and ragdolls (physics): push them; solid ones stop the bullet
+    let propHit = null;
+    const ph = this.physics.raycast(origin, dir, bestT);
+    if (ph) {
+      const stopped = this.physics.bulletHit(ph, dir, def.damage[0], shooter);
+      const prop = ph.body.userData?.prop;
+      if (prop) this.effects.impact({ x: ph.point.x, y: ph.point.y, z: ph.point.z, normal: [ph.normal.x, ph.normal.y, ph.normal.z] }, prop.P.kind === 'metal' ? 'metal' : prop.P.kind === 'wood' ? 'wood' : 'concrete', dir, true);
+      else this.effects.bodyHit(ph.point.x, ph.point.y, ph.point.z, dir, false);
+      if (stopped) { bestT = ph.t; victim = null; propHit = ph; }
+      if (primary && Math.random() < 0.6) audio.propHit(ph.point, prop ? prop.P.kind : 'body', 0.4);
     }
     const end = this._v.set(origin.x + dir.x * bestT, origin.y + dir.y * bestT, origin.z + dir.z * bestT).clone();
     // tracer from the muzzle
@@ -127,8 +141,8 @@ export class Game {
       if (part === 'head') dmg *= def.headMult; else if (part === 'legs') dmg *= 0.85;
       if (!shooter.isPlayer) dmg *= shooter.P.damageScale;
       this.effects.bodyHit(end.x, end.y, end.z, dir, part === 'head');
-      this.damage(victim, shooter, dmg, { head: part === 'head', weapon: def.id, dir, point: end });
-    } else if (wh) {
+      this.damage(victim, shooter, dmg, { head: part === 'head', part, weapon: def.id, dir, point: end, impulse: def.damage[0] * (def.pellets ? 0.35 : 1) * (def.cls === 'Sniper' ? 1.3 : 1) + 25 });
+    } else if (wh && !propHit) {
       const kind = surfaceKind(wh.box.mat);
       this.effects.impact(wh, kind, dir);
       if (primary && Math.random() < 0.6) audio.impact(end, kind);
@@ -181,6 +195,7 @@ export class Game {
     } else {
       target.onDamaged(attacker);
       target.model.hitFlash();
+      target.model.hitReact?.(info, target.yaw);
     }
     const killed = target.health <= 0;
     if (attacker && attacker.isPlayer && attacker !== target) {
@@ -218,7 +233,9 @@ export class Game {
       victim.vel.x *= 0.3; victim.vel.z *= 0.3;
     } else {
       victim.model.die();
-      if (info.dir) { victim.vel.x += info.dir.x * 3; victim.vel.z += info.dir.z * 3; victim.vel.y = 2; }
+      const vel = { x: victim.vel.x, y: Math.max(0, victim.vel.y), z: victim.vel.z };
+      victim.model.ragdoll = this.physics.ragdoll(victim.model, { ...info, vel, impulse: info.melee ? 90 : info.impulse });
+      victim.vel.x = victim.vel.z = 0;
     }
     if (killer && killer.isPlayer) {
       audio.kill(info.head);
@@ -264,7 +281,10 @@ export class Game {
     mesh.castShadow = true;
     mesh.position.copy(pos);
     this.scene.add(mesh);
-    this.grenades.push({ owner, type, pos: pos.clone(), vel: vel.clone(), fuse: type === 'flash' ? 1.5 : 2.2, mesh, bounces: 0 });
+    const body = this.physics.grenadeBody(pos, vel);
+    const g = { owner, type, pos: pos.clone(), vel: vel.clone(), fuse: type === 'flash' ? 1.5 : 2.2, mesh, body, bounces: 0 };
+    body.addEventListener('collide', (e) => { if (Math.abs(e.contact.getImpactVelocityAlongNormal()) > 1.8 && g.bounces++ < 8) audio.bounce(g.pos); });
+    this.grenades.push(g);
     // warn bots nearby later via hear()
   }
 
@@ -273,25 +293,10 @@ export class Game {
     for (let i = this.grenades.length - 1; i >= 0; i--) {
       const g = this.grenades[i];
       g.fuse -= dt;
-      const steps = 4, sdt = dt / steps;
-      for (let s = 0; s < steps; s++) {
-        g.vel.y -= 18 * sdt;
-        for (const ax of ['x', 'y', 'z']) {
-          const prev = g.pos[ax];
-          g.pos[ax] += g.vel[ax] * sdt;
-          if (col.overlaps(g.pos.x, g.pos.y - 0.08, g.pos.z, 0.08, 0.16)) {
-            g.pos[ax] = prev;
-            const sp = Math.abs(g.vel[ax]);
-            g.vel[ax] *= -0.38;
-            if (ax === 'y') { g.vel.x *= 0.7; g.vel.z *= 0.7; }
-            if (sp > 2.5 && g.bounces++ < 8) audio.bounce(g.pos);
-          }
-        }
-      }
-      g.mesh.position.copy(g.pos);
-      g.mesh.rotation.x += dt * 8;
+      g.pos.copy(g.body.position); g.vel.copy(g.body.velocity);
+      g.mesh.position.copy(g.pos); g.mesh.quaternion.copy(g.body.quaternion);
       if (g.pos.y < col.killY - 5) g.fuse = Math.min(g.fuse, 0);
-      if (g.fuse <= 0) { this.explode(g); this.scene.remove(g.mesh); this.grenades.splice(i, 1); }
+      if (g.fuse <= 0) { this.explode(g); this.physics.removeBody(g.body); this.scene.remove(g.mesh); this.grenades.splice(i, 1); }
     }
   }
 
@@ -330,15 +335,26 @@ export class Game {
       c.vel.x += (tp.x - c0.x) / (d || 1) * k; c.vel.z += (tp.z - c0.z) / (d || 1) * k; c.vel.y += k * 0.5;
       this.damage(c, g.owner, dmg, { explosive: true, point: new THREE.Vector3(tp.x, tp.y + 0.3, tp.z) });
     }
+    this.physics.explosion(g.pos, 9, 14, g.owner);
     if (this.player.alive) {
       const d = Math.hypot(this.player.pos.x - g.pos.x, this.player.pos.z - g.pos.z);
       if (d < 18) this.hud.shake((1 - d / 18) * 0.6);
     }
-    for (const b of this.bots) b.hear(g.pos, g.owner);
+    if (g.owner) for (const b of this.bots) b.hear(g.pos, g.owner);
   }
 
   // ---------------------------------------------------------------- events
   onShotFired(shooter) {
+    const def = shooter.gun?.def;
+    if (def && def.cls !== 'Shotgun' && def.mode !== 'bolt') {
+      // brass ejected to the right of the weapon, inheriting the shooter's motion
+      const right = new THREE.Vector3(Math.cos(shooter.yaw), 0, -Math.sin(shooter.yaw));
+      let pos;
+      if (shooter.isPlayer) { pos = shooter.eye(new THREE.Vector3()).addScaledVector(shooter.forward(new THREE.Vector3()), 0.05).addScaledVector(right, 0.24); pos.y -= 0.16; }
+      else pos = shooter.model.gun?.eject ? shooter.model.gun.eject.getWorldPosition(new THREE.Vector3()) : shooter.eye(new THREE.Vector3());
+      this.physics.ejectCasing(pos, right, shooter.vel);
+    }
+    if (!shooter.isPlayer) shooter.model.fireKick?.();
     for (const b of this.bots) if (b !== shooter) b.hear(shooter.pos, shooter);
     shooter.lastShotTime = this.time;
   }
@@ -382,6 +398,7 @@ export class Game {
       for (const b of this.bots) b.updateModel(dt);
     }
     if (this.state !== 'ended') this.mode.update(dt);
+    this.physics.update(dt, this.state === 'playing' ? this.combatants : null);
     this.effects.update(dt);
     p.applyCamera(this.camera, dt);
     this.world.update(dt, this.camera.position);
@@ -416,6 +433,7 @@ export class Game {
     for (const b of this.bots) b.remove();
     for (const g of this.grenades) this.scene.remove(g.mesh);
     this.mode.dispose?.();
+    this.physics.dispose();
     this.effects.dispose();
     this.world.dispose();
     audio.stopAmbient();

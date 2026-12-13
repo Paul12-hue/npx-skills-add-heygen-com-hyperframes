@@ -261,6 +261,36 @@ class AudioEngine {
 
   bounce(pos) { this.click(pos, 1100, 0.25); }
 
+  // brass casing hitting the floor
+  tink(pos) {
+    if (!this.ctx) return;
+    const d = this.out(pos, 0.09); if (!d) return;
+    const t = this.ctx.currentTime, f = 5200 + Math.random() * 2200;
+    this.tone(d, t, 0.09, { freq: f, gain: 0.25 });
+    this.tone(d, t + 0.05 + Math.random() * 0.04, 0.06, { freq: f * 1.07, gain: 0.12 });
+  }
+
+  // physics prop collision; vol 0..1 from impact speed
+  propHit(pos, kind, vol) {
+    if (!this.ctx) return;
+    const d = this.out(pos, 0.08 + vol * 0.35); if (!d) return;
+    const t = this.ctx.currentTime;
+    if (kind === 'metal') { // hollow barrel / can ring
+      this.noise(d, t, 0.06, { type: 'bandpass', freq: 1500, q: 2, gain: 0.7 });
+      this.tone(d, t, 0.35, { freq: 320 + Math.random() * 120, gain: 0.25 });
+      this.tone(d, t, 0.25, { freq: 1180 + Math.random() * 300, gain: 0.08 });
+    } else if (kind === 'wood') {
+      this.noise(d, t, 0.09, { type: 'lowpass', freq: 700, gain: 0.9, buffer: this.brown });
+      this.noise(d, t, 0.04, { type: 'bandpass', freq: 1300, q: 2, gain: 0.4 });
+    } else if (kind === 'cardboard') {
+      this.noise(d, t, 0.07, { type: 'lowpass', freq: 500, gain: 0.7 });
+    } else if (kind === 'plastic') {
+      this.noise(d, t, 0.05, { type: 'bandpass', freq: 900, q: 1.5, gain: 0.6 });
+    } else if (kind === 'body') {
+      this.noise(d, t, 0.12, { type: 'lowpass', freq: 260, gain: 1, buffer: this.brown });
+    } else this.noise(d, t, 0.06, { type: 'lowpass', freq: 900, gain: 0.6 });
+  }
+
   stim() {
     if (!this.ctx) return;
     const d = this.out(null, 0.4); const t = this.ctx.currentTime;

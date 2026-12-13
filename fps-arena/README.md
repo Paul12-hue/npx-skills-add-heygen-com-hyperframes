@@ -34,12 +34,24 @@ npm run build   # oder: node build.mjs  →  dist/index.html
 
 Auf iPad und anderen Touch-Geräten erscheinen automatisch Bildschirm-Steuerelemente. Am besten im Querformat spielen.
 
-- **Linke Bildschirmhälfte:** Daumen-Stick zum Laufen. Den Stick über den Rand nach vorn schieben, um zu sprinten.
-- **Rechte Seite wischen:** umsehen. Auch der FIRE-Button dreht beim Halten und Ziehen die Kamera.
-- **Buttons:** FIRE (zweiter Knopf links), AIM (Tippen schaltet um), JUMP, SLIDE (Ducken bzw. Slide), R (Nachladen), ⇄ (Waffe wechseln), G (Equipment), V (Nahkampf), ☰ (Scoreboard), II (Pause).
+- **Linker Daumen-Stick (sichtbar, mit Beschriftung):** laufen. Stick ganz nach vorn in die Zone „▲ SPRINT“ schieben = Sprint, noch weiter = Tactical Sprint.
+- **Rechte Seite wischen:** umsehen. Auch die Feuer-Buttons drehen beim Halten und Ziehen die Kamera. Eine Zielhilfe bremst das Fadenkreuz über Gegnern leicht ab.
+- **Große Buttons mit Symbol und deutscher Beschriftung:** FEUER (zusätzlich links oben), ZIELEN (Tippen schaltet um), SPRUNG, DUCKEN (im Sprint = Slide), NACHLADEN, WAFFE, GRANATE, MESSER. Oben rechts: Scoreboard, Hilfe (?) und Pause. Auf die Waffenleiste tippen wechselt ebenfalls die Waffe.
+- Beim ersten Start erklärt eine Hilfe-Karte alle Bedienelemente (jederzeit über „?“ erneut aufrufbar).
+- Settings → TOUCH: Blick-Empfindlichkeit, Button-Größe, Deckkraft, Zielhilfe, zweiter Feuer-Button.
 - Tipp: In Safari „Zum Home-Bildschirm“ hinzufügen, dann läuft das Spiel im Vollbild.
 
 Wenn ein Browser die Maussperre (Pointer Lock) blockiert, etwa in eingebetteten Vorschauen, läuft das Spiel trotzdem: Die Maus steuert dann ohne Sperre. Esc pausiert.
+
+## Grafik & Physik
+
+- **Grafikstufen** LOW / MEDIUM / HIGH / ULTRA (Settings → Video). Desktop startet auf ULTRA, Tablets auf HIGH. „Auto resolution“ senkt bei Bedarf die Renderauflösung und schaltet notfalls eine Stufe herunter, damit das Spiel flüssig bleibt.
+- Physikalischer Himmel mit Wolken, bildbasierte Beleuchtung, Nebel, weiche mitlaufende Schatten, Ambient Occlusion, Bloom, Farbkorrektur und Kantenglättung.
+- Detaillierte Oberflächen (Normal- und Rauheitskarten), Gebäudefassaden mit Fenstern, Gras und Bäume im Wind, Pfützen mit Spiegelung.
+- **Echte Starrkörperphysik** (cannon-es, g = 9,81 m/s², reale Massen): Fässer, Kisten, Kartons, Pylonen, Tonnen, Eimer und Dosen lassen sich anschießen, umrennen und wegsprengen. Rote Fässer explodieren und lösen Kettenreaktionen aus.
+- **Ragdolls:** Getroffene Gegner fallen physikalisch korrekt in Schussrichtung, die Waffe fällt ihnen aus der Hand.
+- Granaten prallen und rollen physikalisch, Patronenhülsen fliegen klimpernd auf den Boden.
+- Gegner bewegen sich natürlicher: Schrittzyklus mit Hüftbewegung, Seitwärts- und Rückwärtslaufen, Landen, Atmen, Rückstoß, Nachladen und sichtbare Trefferreaktionen (Kopf schnappt bei Kopfschuss zurück).
 
 ## Inhalt
 

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CollisionWorld } from './collision.js';
 import { NavGrid } from './nav.js';
+import { buildDetails, updateDetails } from './details.js';
 import { buildMap } from './maps.js';
 import { getMaterial, materialTile, materialOffset } from './textures.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -38,6 +39,7 @@ export class World {
       this.nav = new NavGrid(this.col, this.def.bounds, this.def.killY);
       this.navTime = performance.now() - t0;
     }
+    buildDetails(this);
   }
 
   buildMeshes() {
@@ -229,6 +231,7 @@ export class World {
 
   update(dt, focus) {
     if (this.physicalSky) this.sky.material.uniforms.time.value += dt;
+    updateDetails(dt);
     if (focus && this.followShadow) this.updateShadow(focus);
   }
 

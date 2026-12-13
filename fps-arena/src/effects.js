@@ -132,12 +132,13 @@ export class Effects {
     }
   }
 
-  impact(hit, kind, dir) {
+  impact(hit, kind, dir, noDecal = false) {
     const n = hit.normal;
     const x = hit.x + n[0] * 0.02, y = hit.y + n[1] * 0.02, z = hit.z + n[2] * 0.02;
     const col = kind === 'metal' ? [0xffe0a0, 0xffb040, 0xffffff] : kind === 'wood' ? [0xc89a60, 0x8a6038] : kind === 'dirt' ? [0xd8b98a, 0xa88a60] : [0xd0ccc4, 0xa09a90];
     this.emit(x, y, z, kind === 'metal' ? 9 : 6, { dir: n, spread: 0.7, speed: kind === 'metal' ? 7 : 4, life: kind === 'metal' ? 0.25 : 0.4, size: kind === 'metal' ? 0.04 : 0.06, colors: col, grav: 12, drag: 2 });
     this.emitSmoke(x, y, z, 2, { size: 0.18, life: 0.6, up: 0.2, speed: 0.4, color: kind === 'dirt' ? 0xc8a878 : 0x9a958e, alpha: 0.4, grow: 1.5 });
+    if (noDecal) return; // moving props: no stuck-on bullet hole
     // decal
     const d = this.decals[this.dNext]; this.dNext = (this.dNext + 1) % this.decals.length;
     const nv = this._v.set(n[0], n[1], n[2]);

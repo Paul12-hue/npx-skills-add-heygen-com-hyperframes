@@ -340,8 +340,9 @@ export class CharacterModel {
 
   muzzleWorld(out) { return this.gun.muzzle.getWorldPosition(out); }
 
-  // state: {speed, crouch(0..1), slide(bool), air(bool), pitch, yaw, alive}
+  // state: {speed, vx, vz, crouch(0..1), slide(bool), air(bool), pitch, yaw, reloading}
   update(dt, st) {
+    if (this.ragdoll) return; // physics drives the body
     this.root.position.set(st.x, st.y, st.z);
     this.root.rotation.y = st.yaw;
     if (this.deathT >= 0) {
@@ -352,28 +353,85 @@ export class CharacterModel {
       return;
     }
     this.root.rotation.x = 0;
+    this.t = (this.t || 0) + dt;
+    const k = 1 - Math.exp(-dt * 12); // smoothing
     const sp = Math.min(st.speed, 12);
-    if (!st.air && sp > 0.5) this.phase += dt * (4 + sp * 0.9);
-    const swing = st.air ? 0.5 : Math.min(0.9, sp * 0.1) * (st.slide ? 0 : 1);
-    const s = Math.sin(this.phase) * swing;
-    const crouch = st.crouch;
-    this.hips.position.y = 0.88 - crouch * 0.38 - (st.slide ? 0.1 : 0);
-    this.legL.rotation.x = st.slide ? -1.25 : s - crouch * 1.0;
-    this.legR.rotation.x = st.slide ? -1.4 : -s - crouch * 1.0;
-    this.legL.knee.rotation.x = st.slide ? 0.2 : Math.max(0, -s) * 0.9 + crouch * 1.9 + (st.air ? 0.8 : 0);
-    this.legR.knee.rotation.x = st.slide ? 0.1 : Math.max(0, s) * 0.9 + crouch * 1.9 + (st.air ? 0.6 : 0);
-    this.upper.rotation.x = st.slide ? 0.45 : crouch * 0.25 + Math.min(sp, 9) * -0.012;
-    this.aim.rotation.x = st.pitch - this.upper.rotation.x;
-    this.neck.rotation.x = st.pitch * 0.6 - this.upper.rotation.x * 0.5;
+    // local velocity: forward / strafe
+    const fx = -Math.sin(st.yaw), fz = -Math.cos(st.yaw), rx = Math.cos(st.yaw), rz = -Math.sin(st.yaw);
+    const vx = st.vx ?? 0, vz = st.vz ?? 0;
+    const vf = vx * fx + vz * fz, vs = vx * rx + vz * rz;
+    // landing: compress legs briefly
+    if (this.wasAir && !st.air) this.landT = Math.min(0.35, 0.12 + (this.airTime || 0) * 0.3);
+    this.airTime = st.air ? (this.airTime || 0) + dt : 0;
+    this.wasAir = st.air;
+    this.landT = Math.max(0, (this.landT || 0) - dt);
+    const land = Math.sin(Math.min(1, this.landT / 0.35) * Math.PI) * 0.35;
+    // gait: stride length grows with speed, cadence too (walk ~1.8 Hz -> sprint ~2.8 Hz)
+    if (!st.air && sp > 0.4) this.phase += dt * (5.2 + sp * 0.75);
+    const swing = st.air ? 0 : Math.min(0.95, sp * 0.11) * (st.slide ? 0 : 1);
+    const s = Math.sin(this.phase) * swing, c2 = Math.abs(Math.cos(this.phase));
+    const crouch = Math.min(1, st.crouch + land);
+    // legs face the movement direction (strafing / backpedalling), upper body keeps aiming forward
+    let legYaw = 0;
+    if (sp > 0.8 && !st.slide) { legYaw = Math.atan2(-vs, Math.abs(vf) + 0.001) * (vf < -0.3 ? -1 : 1); legYaw = Math.max(-1.0, Math.min(1.0, legYaw)); }
+    this.legYaw = (this.legYaw || 0) + (legYaw - (this.legYaw || 0)) * k;
+    // springy hit reaction
+    const R = this.react || (this.react = { x: 0, z: 0, vx: 0, vz: 0, h: 0, hv: 0 });
+    for (const [p, v, stiff] of [['x', 'vx', 160], ['z', 'vz', 160], ['h', 'hv', 220]]) {
+      R[v] += (-R[p] * stiff - R[v] * 14) * dt; R[p] += R[v] * dt;
+    }
+    this.kick = Math.max(0, (this.kick || 0) - dt * 9);
+    // hips: bob twice per stride, slight sway, sit down on crouch / landing
+    this.hips.position.y = 0.88 - crouch * 0.38 - (st.slide ? 0.12 : 0) - c2 * 0.035 * swing + (st.air ? 0.03 : 0);
+    this.hips.position.x = Math.sin(this.phase) * 0.02 * swing;
+    this.hips.rotation.y = this.legYaw - Math.sin(this.phase) * 0.12 * swing;
+    this.hips.rotation.z = Math.sin(this.phase) * 0.04 * swing;
+    // legs
+    const airTuck = st.air ? Math.min(1, this.airTime * 3) : 0;
+    this.legL.rotation.x = st.slide ? -1.25 : s * 1.05 - crouch * 1.0 - airTuck * 0.5;
+    this.legR.rotation.x = st.slide ? -1.4 : -s * 1.05 - crouch * 1.0 - airTuck * 0.2;
+    this.legL.knee.rotation.x = st.slide ? 0.2 : Math.max(0, -Math.sin(this.phase + 0.6)) * 1.25 * swing + crouch * 1.9 + airTuck * 0.9;
+    this.legR.knee.rotation.x = st.slide ? 0.1 : Math.max(0, Math.sin(this.phase + 0.6)) * 1.25 * swing + crouch * 1.9 + airTuck * 0.5;
+    this.legL.rotation.z = -0.03; this.legR.rotation.z = 0.03;
+    // upper body: counter-rotate so the torso faces the aim, lean into acceleration, breathe
+    const breathe = Math.sin(this.t * 1.7) * 0.018;
+    const lean = st.slide ? 0.45 : crouch * 0.25 + Math.max(-0.1, Math.min(0.2, vf * 0.018)) + breathe;
+    this.upper.rotation.set(lean + R.x + this.kick * 0.04, -this.hips.rotation.y, -vs * 0.012 + R.z, 'YXZ');
+    this.aim.rotation.x = st.pitch - lean - R.x * 0.5 + this.kick * 0.12;
+    this.aim.rotation.z = st.reloading ? 0.5 : 0;
+    this.aim.position.y = 0.52 + c2 * 0.012 * swing - this.kick * 0.01;
+    this.aim.position.z = this.kick * 0.04;
+    this.gunMount.rotation.x = st.reloading ? -0.6 + Math.sin(this.t * 7) * 0.08 : 0;
+    this.neck.rotation.x = st.pitch * 0.6 - lean * 0.5 + R.h;
+    this.neck.rotation.y = Math.sin(this.t * 0.6) * 0.05;
     if (this.flashT > 0) {
       this.flashT -= dt;
-      const k = Math.max(0, this.flashT / 0.12);
-      this.mats.suit.emissive?.setRGB(k * 0.9, k * 0.15, k * 0.1);
+      const kf = Math.max(0, this.flashT / 0.12);
+      this.mats.suit.emissive?.setRGB(kf * 0.9, kf * 0.15, kf * 0.1);
     }
   }
+
+  // flinch away from the shot; head snaps back on headshots
+  hitReact(info, yaw) {
+    const R = this.react || (this.react = { x: 0, z: 0, vx: 0, vz: 0, h: 0, hv: 0 });
+    const d = info.dir;
+    const amt = info.explosive ? 9 : info.melee ? 7 : 4.5;
+    if (d) {
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      const along = d.x * fx + d.z * fz, side = d.x * rx + d.z * rz;
+      R.vx += -along * amt; // shot from the front pushes the chest back
+      R.vz += -side * amt;
+    } else R.vx -= amt;
+    if (info.head) R.hv -= 9;
+  }
+
+  fireKick() { this.kick = 1; }
 
   hitFlash() { this.flashT = 0.12; }
 
   die() { this.deathT = 0; }
-  revive() { this.deathT = -1; this.root.rotation.x = 0; }
+  revive() {
+    if (this.ragdoll) { this.ragdoll.remove(); this.ragdoll = null; }
+    this.deathT = -1; this.root.rotation.x = 0;
+  }
 }
