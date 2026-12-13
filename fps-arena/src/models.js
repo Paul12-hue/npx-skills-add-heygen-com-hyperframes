@@ -16,8 +16,8 @@ function boxGeo(w, h, d) {
   const k = `${w}|${h}|${d}`;
   if (!boxGeoCache.has(k)) {
     // bevelled edges catch highlights like machined / moulded parts
-    const r = Math.min(w, h, d) * 0.22;
-    boxGeoCache.set(k, r > 0.0015 ? new RoundedBoxGeometry(w, h, d, 2, r) : new THREE.BoxGeometry(w, h, d));
+    const r = Math.min(w, h, d) * 0.3;
+    boxGeoCache.set(k, r > 0.0015 ? new RoundedBoxGeometry(w, h, d, 3, r) : new THREE.BoxGeometry(w, h, d));
   }
   return boxGeoCache.get(k);
 }
@@ -248,20 +248,65 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
   let arms = null;
   if (withArms) {
     const fab = makeSurface('camo', 0x4a4f45, { size: 256, cols: [0x3b4036, 0x5a5a48, 0x2f342b, 0x4d5446] }, 0.95);
-    const sleeve = new THREE.MeshStandardMaterial({ map: fab.map, normalMap: fab.normalMap, roughness: 0.95, color: new THREE.Color(armColor).lerp(new THREE.Color(0xffffff), 0.6) });
-    const glove = new THREE.MeshStandardMaterial({ color: 0x26282c, roughness: 0.75, normalMap: fab.normalMap, normalScale: new THREE.Vector2(0.6, 0.6) });
+    fab.map.repeat.set(2, 3); fab.normalMap.repeat.set(2, 3);
+    const sleeve = new THREE.MeshStandardMaterial({ map: fab.map, normalMap: fab.normalMap, normalScale: new THREE.Vector2(1.2, 1.2), roughness: 0.97, color: new THREE.Color(armColor).lerp(new THREE.Color(0xffffff), 0.6) });
+    const cuffMat = new THREE.MeshStandardMaterial({ color: 0x2a2c27, roughness: 0.9, normalMap: fab.normalMap });
+    const glove = new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.62, normalMap: fab.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) });
+    const knuckle = new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: 0.45, metalness: 0.05 });
     const pistol = def.cls === 'Pistol';
+    const cap = (r, len) => new THREE.CapsuleGeometry(r, len, 4, 10);
+    // tapered forearm along +z (wrist at z=0), cuffs and a rolled jacket sleeve
+    const forearm = (p, x, y, z, rx, ry) => {
+      const g = group(p, x, y, z); g.rotation.set(rx, ry, 0);
+      const pts = [];
+      for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push(new THREE.Vector2(0.034 + 0.022 * Math.sin(t * Math.PI * 0.55) + 0.004 * Math.sin(t * 19), t * 0.42)); }
+      const lathe = new THREE.LatheGeometry(pts, 18); lathe.rotateX(Math.PI / 2);
+      add(g, lathe, sleeve, 0, 0, 0.02).scale.set(1.08, 0.92, 1);
+      const cuff = new THREE.TorusGeometry(0.037, 0.009, 8, 20);
+      add(g, cuff, cuffMat, 0, 0, 0.03).scale.set(1.08, 0.92, 1);
+      add(g, new THREE.TorusGeometry(0.056, 0.014, 8, 20), sleeve, 0, 0, 0.27).scale.set(1.08, 0.92, 1);
+      add(g, new THREE.CylinderGeometry(0.031, 0.034, 0.05, 14).rotateX(Math.PI / 2), glove, 0, 0, 0.0);
+      return g;
+    };
+    // gloved hand closing around a vertical grip (axis y), palm on +x*side, fingers wrapping the front
+    const gripHand = (p, side) => {
+      const h = group(p, 0, 0, 0);
+      add(h, cap(0.03, 0.04), glove, 0.024 * side, -0.005, 0.012).scale.set(0.62, 1, 1.05);
+      for (let i = 0; i < 4; i++) {
+        const y = 0.018 - i * 0.019, r = 0.021 - i * 0.0015;
+        const arc = new THREE.TorusGeometry(r, 0.0085, 6, 12, Math.PI * 1.15); arc.rotateX(Math.PI / 2);
+        const f = add(h, arc, glove, 0.004 * side, y, -0.002);
+        f.rotation.y = side > 0 ? Math.PI * 0.4 : Math.PI * 0.45 + Math.PI;
+        add(h, new THREE.SphereGeometry(0.0095, 8, 6), knuckle, 0.012 * side, y + 0.004, -0.022).scale.set(1, 0.8, 0.9);
+      }
+      const th = add(h, cap(0.0095, 0.035), glove, -0.012 * side, 0.03, -0.005); th.rotation.set(Math.PI / 2 - 0.3, 0, 0.6 * side);
+      return h;
+    };
+    // support hand under a horizontal handguard (axis z): fingers wrap up the far side, thumb along the near side
+    const guardHand = (p) => {
+      const h = group(p, 0, 0, 0);
+      { const pm = add(h, cap(0.03, 0.045), glove, -0.006, -0.03, 0.0, Math.PI / 2, 0, 0); pm.scale.set(1.05, 0.6, 1); }
+      for (let i = 0; i < 4; i++) {
+        const z = -0.03 + i * 0.019;
+        const arc = new THREE.TorusGeometry(0.03, 0.0085, 6, 12, Math.PI * 0.95);
+        const f = add(h, arc, glove, 0, -0.004, z); f.rotation.z = -Math.PI * 0.35;
+        add(h, new THREE.SphereGeometry(0.0095, 8, 6), knuckle, 0.029, -0.012, z);
+      }
+      const th = add(h, cap(0.0095, 0.04), glove, -0.03, 0.0, -0.01); th.rotation.set(Math.PI / 2, 0.15, 0);
+      return h;
+    };
     // right arm: hand on grip, forearm going back/right/down
     const right = group(root, 0, -0.07, pistol ? 0.04 : 0.07);
-    B(right, 0.055, 0.06, 0.09, glove, 0.0, 0, 0.0);
-    B(right, 0.085, 0.085, 0.36, sleeve, 0.05, -0.04, 0.2, 0.25, 0.35, 0);
+    gripHand(right, 1);
+    forearm(right, 0.012, -0.03, 0.04, 0.25, 0.35);
     const left = group(root, leftHand.x, leftHand.y, leftHand.z);
     if (pistol) {
-      B(left, 0.055, 0.06, 0.08, glove, -0.01, 0.0, 0.0);
-      B(left, 0.085, 0.085, 0.36, sleeve, -0.12, -0.06, 0.15, 0.2, -0.6, 0);
+      // support hand cups the shooting hand
+      const h = gripHand(left, -1); h.position.set(-0.03, -0.012, -0.01); h.rotation.y = -0.25;
+      forearm(left, -0.06, -0.05, 0.02, 0.2, -0.6);
     } else {
-      B(left, 0.06, 0.05, 0.09, glove, 0, 0, 0);
-      B(left, 0.085, 0.085, 0.4, sleeve, -0.11, -0.07, 0.17, 0.25, -0.55, 0);
+      guardHand(left);
+      forearm(left, -0.03, -0.045, 0.04, 0.25, -0.55);
     }
     arms = { right, left, leftRest: left.position.clone() };
     // left hand rides on the pump for shotguns

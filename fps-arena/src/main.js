@@ -14,6 +14,8 @@ import { MODES } from './config.js';
 import { Graphics } from './gfx.js';
 import { setTextureQuality } from './textures.js';
 import { Assets } from './assets.js';
+import { CharacterModel } from './models.js';
+import { TEAM_COLORS } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -39,7 +41,7 @@ class App {
     this.game = null;
     // menu background
     this.menuScene = new THREE.Scene();
-    this.menuCam = new THREE.PerspectiveCamera(55, 1, 0.1, 900);
+    this.menuCam = new THREE.PerspectiveCamera(38, 1, 0.05, 900);
     this.menuT = 0;
     this.setMenuMap(settings.play.map);
     this.menu = new Menu(this);
@@ -88,6 +90,7 @@ class App {
     if (!force && this.menuWorld && this.menuWorld.mapId === id) return;
     // swap in the photo-scanned version as soon as its assets are in
     if (!force) Assets.prepare(id, settings.quality).then(() => { if (this.state === 'menu' && this.menuWorld && this.menuWorld.mapId === id) this.setMenuMap(id, true); }).catch(() => {});
+    if (this.gfx.scene === this.menuScene) this.gfx.detach();
     if (this.menuWorld) { this.menuScene.remove(this.menuWorld.group); this.menuWorld.dispose(); }
     this.menuWorld = new World(id, settings.quality, false);
     this.menuWorld.initEnvironment(this.renderer);
@@ -96,6 +99,33 @@ class App {
     this.menuScene.background = this.menuWorld.background;
     this.menuScene.environment = this.menuWorld.envMap || null;
     this.menuScene.environmentIntensity = this.menuWorld.envIntensity || 1;
+    this.setupMenuShot();
+  }
+
+  // Cinematic menu shot: eye-level camera at a spawn, slow dolly, two operators posed in the foreground
+  setupMenuShot() {
+    const w = this.menuWorld, d = w.def;
+    for (const op of this.menuOps || []) this.menuScene.remove(op.model.root);
+    this.menuOps = [];
+    const s = d.spawns.A[0] || { x: 0, y: 0, z: 0 };
+    const cx = (d.bounds.minX + d.bounds.maxX) / 2, cz = (d.bounds.minZ + d.bounds.maxZ) / 2;
+    let fx = cx - s.x, fz = cz - s.z; const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
+    const rx = -fz, rz = fx; // camera right
+    const free = (x, z) => !w.col.overlaps(x, s.y + 0.3, z, 0.45, 1.5);
+    // operators stand a few metres in, on the right third of the frame
+    let dist = 3.4;
+    while (dist < 9 && !(free(s.x + fx * dist + rx * 1.1, s.z + fz * dist + rz * 1.1) && free(s.x + fx * (dist + 1.6) + rx * 2.5, s.z + fz * (dist + 1.6) + rz * 2.5))) dist += 0.5;
+    this.menuShot = { s, fx, fz, rx, rz, dist };
+    const face = Math.atan2(fx, fz); // yaw that looks back at the camera
+    const team = TEAM_COLORS ? TEAM_COLORS.A : 0x3aa0ff;
+    const mk = (weapon, ox, oz, yaw, crouch) => {
+      const model = new CharacterModel(team, weapon);
+      this.menuScene.add(model.root);
+      const op = { model, x: s.x + fx * oz + rx * ox, z: s.z + fz * oz + rz * ox, y: s.y, yaw, crouch };
+      this.menuOps.push(op);
+    };
+    mk('m4', 1.1, dist, face + 0.55, 0);
+    mk('ak', 2.5, dist + 1.6, face + Math.PI * 0.85, 0.0);
   }
 
   // ---------------------------------------------------------------- match lifecycle
@@ -229,14 +259,28 @@ class App {
     // generate map thumbnails one per frame
     if (this.thumbQueue.length) { this.makeThumb(this.thumbQueue.shift()); }
     if (!this.menuWorld) return;
-    this.menuT += dt * 0.06;
-    const b = this.menuWorld.def.bounds;
-    const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
-    const r = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) * 0.42;
-    const baseY = this.menuWorld.def.killY > 0 ? 22 : 12;
-    this.menuCam.position.set(cx + Math.cos(this.menuT) * r, baseY + Math.sin(this.menuT * 0.7) * 2, cz + Math.sin(this.menuT) * r);
-    this.menuCam.lookAt(cx, this.menuWorld.def.killY > 0 ? 10 : 1, cz);
-    this.renderer.render(this.menuScene, this.menuCam);
+    this.menuT += dt;
+    const sh = this.menuShot, t = this.menuT;
+    // slow lateral dolly with a little handheld breathing
+    const sway = Math.sin(t * 0.11) * 1.1, push = Math.sin(t * 0.07) * 0.6;
+    const px = sh.s.x + sh.rx * (sway - 0.2) - sh.fx * (0.4 - push), pz = sh.s.z + sh.rz * (sway - 0.2) - sh.fz * (0.4 - push);
+    this.menuCam.position.set(px + Math.sin(t * 0.9) * 0.012, sh.s.y + 1.45 + Math.sin(t * 0.6) * 0.02, pz);
+    const tx = sh.s.x + sh.fx * (sh.dist + 6) + sh.rx * 0.6, tz = sh.s.z + sh.fz * (sh.dist + 6) + sh.rz * 0.6;
+    this.menuCam.lookAt(tx, sh.s.y + 1.25, tz);
+    for (const op of this.menuOps) {
+      op.model.update(dt, { x: op.x, y: op.y, z: op.z, yaw: op.yaw + Math.sin(t * 0.3 + op.x) * 0.04, pitch: -0.12, speed: 0, crouch: op.crouch, slide: false, air: false, vx: 0, vz: 0 });
+    }
+    this.menuWorld.update(dt, this.menuCam.position);
+    const g = this.gfx;
+    if (g.post) {
+      if (g.scene !== this.menuScene) {
+        g.attach(this.menuScene, this.menuCam, null);
+        const th = this.menuWorld.def.theme;
+        g.setSun(this.menuWorld.sunDir, th.sunColor, th.indoor || th.night ? 0 : 0.3);
+        g.setLook(th.look || 'neutral');
+      }
+      g.render(false);
+    } else this.renderer.render(this.menuScene, this.menuCam);
   }
 
   makeThumb(id) {

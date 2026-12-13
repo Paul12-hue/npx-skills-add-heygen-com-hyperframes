@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>ARENA — Tactical Arena Shooter</title>
-<meta name="claude:search" content="A first-person arena shooter played in the browser against computer bots. Players sprint, slide and bunny hop across six blocky 3D maps with eleven weapons in deathmatch, free-for-all, duel, gun game and hardpoint modes. Dark menus with yellow accents, a HUD with minimap, killfeed and scoreboard. Also called an FPS or arena shooter game.">
+<meta name="claude:search" content="A first-person arena shooter played in the browser against computer bots. Players sprint, slide and bunny hop across six photo-textured 3D maps with open surroundings with eleven weapons in deathmatch, free-for-all, duel, gun game and hardpoint modes. A cinematic menu with glass panels, a HUD with minimap, killfeed and scoreboard. Also called an FPS or arena shooter game.">
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -70,29 +70,32 @@
 
   <!-- ============================ MENUS ============================ -->
   <div id="menu">
-    <div class="menu-bg-shade"></div>
+    <div class="menu-bg-shade"></div><div class="letterbox top"></div><div class="letterbox bottom"></div>
     <div id="menu-main" class="screen show">
-      <div class="logo"><span class="logo-a">ARENA</span><span class="logo-b">TACTICAL ARENA SHOOTER</span></div>
+      <header class="topbar">
+        <div class="brand"><b>ARENA</b><i>TACTICAL&nbsp;OPERATIONS</i></div>
+        <div class="top-info" id="top-info"></div>
+      </header>
       <nav class="main-nav">
-        <button class="nav-item big" data-go="play"><span>PLAY</span><small>Quick match vs bots</small></button>
-        <button class="nav-item" data-go="loadout"><span>LOADOUT</span><small>Weapons, equipment, skins</small></button>
-        <button class="nav-item" data-go="weapons"><span>WEAPONS</span><small>Armory &amp; stats</small></button>
-        <button class="nav-item" data-go="maps"><span>MAP SELECT</span><small>Choose your battlefield</small></button>
-        <button class="nav-item" data-go="settings"><span>SETTINGS</span><small>Controls, video, audio</small></button>
+        <button class="nav-item" data-go="play"><em>01</em><span>PLAY</span><small>Custom match against bots</small></button>
+        <button class="nav-item" data-go="loadout"><em>02</em><span>LOADOUT</span><small>Weapons, equipment, skins</small></button>
+        <button class="nav-item" data-go="weapons"><em>03</em><span>ARMORY</span><small>Weapon stats and handling</small></button>
+        <button class="nav-item" data-go="maps"><em>04</em><span>MAPS</span><small>Choose your battlefield</small></button>
+        <button class="nav-item" data-go="settings"><em>05</em><span>SETTINGS</span><small>Controls, video, audio</small></button>
       </nav>
+      <div class="deploy" id="quick-card"></div>
       <div class="main-side">
-        <div class="card quick" id="quick-card"></div>
         <div class="card tips">
-          <h4>MOVEMENT</h4>
+          <h4>FIELD MANUAL</h4>
           <ul>
-            <li><b>Sprint</b> hold Shift · <b>Tactical sprint</b> double-tap Shift</li>
-            <li><b>Slide</b> press C while sprinting · <b>Slide cancel</b> jump or C again</li>
-            <li><b>Bunny hop</b> jump right as you land (or hold Space) and strafe in the air</li>
-            <li><b>Melee</b> V · <b>Equipment</b> G · <b>Swap</b> Q / mouse wheel</li>
+            <li><b>Shift</b> sprint · double-tap for tactical sprint</li>
+            <li><b>C</b> while sprinting to slide · jump to cancel</li>
+            <li>Jump as you land and strafe to keep momentum</li>
+            <li><b>V</b> melee · <b>G</b> equipment · <b>Q</b> swap</li>
           </ul>
         </div>
       </div>
-      <div class="version">v1.0 · WebGL</div>
+      <div class="version">ARENA · BUILD 2.0 · WEBGL</div>
     </div>
 
     <div id="menu-play" class="screen">

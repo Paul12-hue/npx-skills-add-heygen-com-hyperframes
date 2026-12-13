@@ -50,10 +50,11 @@ class ViewmodelPass extends Pass {
 
 const GradeShader = {
   uniforms: { tDiffuse: { value: null }, vignette: { value: 0.32 }, saturation: { value: 1.08 }, contrast: { value: 1.06 }, fringe: { value: 0.0 }, warm: { value: 0.0 }, hurt: { value: 0.0 },
-    sunUv: { value: new THREE.Vector2(0.5, 0.5) }, rays: { value: 0.0 }, sunColor: { value: new THREE.Color(1, 0.95, 0.85) }, aspect: { value: 1.7 } },
+    sunUv: { value: new THREE.Vector2(0.5, 0.5) }, rays: { value: 0.0 }, sunColor: { value: new THREE.Color(1, 0.95, 0.85) }, aspect: { value: 1.7 },
+    lift: { value: new THREE.Vector3(0, 0, 0) }, gain: { value: new THREE.Vector3(1, 1, 1) }, grain: { value: 0.0 }, sharp: { value: 0.0 }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, time: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float vignette, saturation, contrast, fringe, warm, hurt, rays, aspect; uniform vec2 sunUv; uniform vec3 sunColor; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float vignette, saturation, contrast, fringe, warm, hurt, rays, aspect, grain, sharp, time; uniform vec2 sunUv, px; uniform vec3 sunColor, lift, gain; varying vec2 vUv;
     void main(){
       vec2 d = vUv - 0.5; float r2 = dot(d, d);
       vec3 c;
@@ -62,6 +63,12 @@ const GradeShader = {
         c.g = texture2D(tDiffuse, vUv).g;
         c.b = texture2D(tDiffuse, vUv + d * fringe * r2).b;
       } else c = texture2D(tDiffuse, vUv).rgb;
+      // unsharp mask: crisp detail like a modern TAA-sharpened image
+      if (sharp > 0.0) {
+        vec3 nb = texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb
+                + texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb;
+        c = max(c + (c - nb * 0.25) * sharp, 0.0);
+      }
       // crepuscular rays: march toward the sun, gathering bright sky that shines past buildings
       if (rays > 0.0) {
         vec2 toSun = sunUv - vUv;
@@ -75,10 +82,10 @@ const GradeShader = {
           if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
           vec3 sc = texture2D(tDiffuse, uv).rgb;
           float sl = dot(sc, vec3(0.2126, 0.7152, 0.0722));
-          acc += min(sc, vec3(4.0)) * smoothstep(1.0, 3.0, sl) * decay;
+          acc += min(sc, vec3(4.0)) * smoothstep(2.5, 7.0, sl) * decay;
           decay *= 0.955;
         }
-        c += acc / 32.0 * rays * sunColor * exp(-dist * 1.6);
+        c += acc / 32.0 * rays * sunColor * exp(-dist * 2.4);
       }
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = max(mix(vec3(l), c, saturation), 0.0);
@@ -86,12 +93,27 @@ const GradeShader = {
       c = max(0.18 * pow(c / 0.18, vec3(contrast)), 0.0);
       // subtle split toning: warm highlights, cool shadows
       c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.96), smoothstep(0.02, 0.6, l)) * (1.0 + warm * vec3(0.05, 0.0, -0.05));
+      // colour grade: lift the shadows toward a tint, colour the highlights (per-map look)
+      c = c * gain + lift * (1.0 - smoothstep(0.0, 0.5, l));
       c *= 1.0 - vignette * smoothstep(0.08, 0.55, r2);
+      // film grain, strongest in the mid-tones
+      if (grain > 0.0) {
+        float n = fract(sin(dot(vUv * vec2(1931.0, 1777.0) + time * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+        c *= 1.0 + n * grain * (1.2 - smoothstep(0.0, 1.5, l));
+      }
       c = mix(c, c * vec3(1.25, 0.55, 0.5), hurt * smoothstep(0.05, 0.4, r2));
       gl_FragColor = vec4(c, 1.0);
     }`,
 };
 
+const LOOKS = {
+  neutral: { exp: 1, sat: 1.1, con: 1.1, vig: 0.3, lift: [0, 0, 0], gain: [1, 1, 1], grain: 0.03, bloom: 0.3 },
+  golden: { exp: 1.05, sat: 1.16, con: 1.16, vig: 0.36, lift: [0.004, 0.012, 0.026], gain: [1.08, 1.0, 0.88], grain: 0.035, bloom: 0.38 },
+  frontier: { exp: 1.0, sat: 0.98, con: 1.12, vig: 0.42, lift: [0.016, 0.01, 0.004], gain: [1.07, 1.0, 0.86], grain: 0.05, bloom: 0.34 },
+  overcast: { exp: 1.0, sat: 0.94, con: 1.1, vig: 0.38, lift: [0.006, 0.01, 0.012], gain: [1.02, 1.0, 0.95], grain: 0.045, bloom: 0.26 },
+  neon: { exp: 1.05, sat: 1.28, con: 1.18, vig: 0.45, lift: [0.006, 0.012, 0.03], gain: [1.06, 0.94, 1.1], grain: 0.045, bloom: 0.55, bloomT: 1.8 },
+  industrial: { exp: 1.0, sat: 0.95, con: 1.14, vig: 0.4, lift: [0.004, 0.01, 0.016], gain: [0.98, 1.0, 1.02], grain: 0.045, bloom: 0.32 },
+};
 const _sv = new THREE.Vector3(), _sp = new THREE.Vector3();
 
 export class Graphics {
@@ -128,8 +150,9 @@ export class Graphics {
     const q = settings.quality;
     const r = this.renderer;
     r.shadowMap.enabled = q !== 'low';
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = q === 'low' || q === 'medium' ? 1.05 : 1.0;
+    // AgX: photographic highlight roll-off (no neon-saturated video-game look)
+    r.toneMapping = THREE.AgXToneMapping;
+    r.toneMappingExposure = (q === 'low' || q === 'medium' ? 1.25 : 1.2) * (this.lookExposure || 1);
     if (q !== this.quality) { this.quality = q; this.resScale = 1; if (this.scene) this.attach(this.scene, this.camera, this.vm); }
     this.applyPixelRatio();
   }
@@ -166,11 +189,13 @@ export class Graphics {
     const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.32, 0.55, 1.05);
     composer.addPass(bloom);
     const grade = new ShaderPass(GradeShader);
-    grade.uniforms.fringe.value = q === 'ultra' ? 0.012 : 0.0;
+    grade.uniforms.fringe.value = q === 'ultra' ? 0.012 : 0.006;
+    grade.uniforms.sharp.value = q === 'ultra' ? 0.35 : 0.25;
     composer.addPass(grade);
     if (q !== 'ultra' || this.ssr) composer.addPass(new SMAAPass(size.x, size.y));
     composer.addPass(new OutputPass());
     this.composer = composer; this.ao = ao; this.bloom = bloom; this.grade = grade;
+    if (this.lookName) this.setLook(this.lookName);
     this.applyPixelRatio();
   }
 
@@ -181,6 +206,19 @@ export class Graphics {
     }
     this.composer = null; this.ao = null; this.bloom = null; this.grade = null; this.ssr = null;
     this.scene = null; this.camera = null; this.vm = null;
+  }
+
+  // per-map colour grade, loosely after big open-world games: golden-hour city, dusty frontier, neon night
+  setLook(name) {
+    this.lookName = name;
+    const L = LOOKS[name] || LOOKS.neutral;
+    this.lookExposure = L.exp;
+    this.renderer.toneMappingExposure = (this.quality === 'low' || this.quality === 'medium' ? 1.25 : 1.2) * L.exp;
+    if (!this.grade) return;
+    const u = this.grade.uniforms;
+    u.saturation.value = L.sat; u.contrast.value = L.con; u.vignette.value = L.vig;
+    u.lift.value.set(...L.lift); u.gain.value.set(...L.gain); u.grain.value = L.grain;
+    if (this.bloom) { this.bloom.strength = L.bloom; this.bloom.threshold = L.bloomT ?? 3.0; this.bloom.radius = 0.4; }
   }
 
   // sun for light shafts: world direction, colour, strength (0 = off)
@@ -231,7 +269,13 @@ export class Graphics {
   render(vmVisible) {
     const r = this.renderer;
     this.vmVisible = !!vmVisible;
-    if (this.composer) { this.updateSun(); this.composer.render(); return; }
+    if (this.composer) {
+      this.updateSun();
+      const u = this.grade.uniforms, rt = this.composer.readBuffer;
+      u.time.value = (performance.now() / 1000) % 100;
+      u.px.value.set(1 / rt.width, 1 / rt.height);
+      this.composer.render(); return;
+    }
     r.autoClear = true;
     r.render(this.scene, this.camera);
     if (this.vmVisible && this.vm) {

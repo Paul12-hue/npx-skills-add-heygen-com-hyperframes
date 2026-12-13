@@ -333,6 +333,7 @@ const DEFS = {
   containerR: ['corrugated', 0xb2392c, 2.6, 0.7, 0.2], containerB: ['corrugated', 0x2d6aa8, 2.6, 0.7, 0.2],
   containerY: ['corrugated', 0xd9a425, 2.6, 0.7, 0.2], containerG: ['corrugated', 0x3f7d4a, 2.6, 0.7, 0.2],
   sand: ['sand', 0xd8b98a, 6, 1, 0], adobe: ['concrete', 0xc99a6a, 3, 0.95, 0], rock: ['concrete', 0x9a7c5c, 5, 1, 0],
+  dune: ['sand', 0xd8b98a, 8, 1, 0], hill: ['grass', 0x557040, 8, 1, 0], cliff: ['concrete', 0x9a7c5c, 6, 1, 0],
   sandbag: ['sandbag', 0xb59f78, 1.2, 1, 0], canvas: ['noise', 0xc2b28a, 2, 1, 0],
   tile: ['tiles', 0xd6d2ca, 2, 0.6, 0], floorTile: ['tiles', 0x9aa3ad, 4, 0.55, 0.1, { n: 4, line: 0.7 }],
   panel: ['panel', 0xd8dde3, 2.4, 0.45, 0.15], darkpanel: ['panel', 0x2a303a, 2.4, 0.45, 0.3], techCrate: ['panel', 0x3a4250, 1.2, 0.5, 0.3],
@@ -382,6 +383,6 @@ export function materialOffset(key) { const d = DEFS[key]; return !!(d && d[5] &
 export function surfaceKind(mat) {
   if (/metal|container|grate|rail|server|techCrate|car|bus|darkpanel|panel/.test(mat)) return 'metal';
   if (/wood|crate|pallet|fence|planter/.test(mat)) return 'wood';
-  if (/sand|grass|sandbag|rock|adobe/.test(mat)) return 'dirt';
+  if (/sand|grass|sandbag|rock|adobe|dune|hill|cliff/.test(mat)) return 'dirt';
   return 'concrete';
 }

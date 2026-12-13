@@ -23,6 +23,7 @@ export const PHOTO = {
   containerR: ['corrugated_iron', 1.4, 0x9c3a2c], containerB: ['corrugated_iron', 1.4, 0x2d5e8e],
   containerY: ['corrugated_iron', 1.4, 0xc0922a], containerG: ['corrugated_iron', 1.4, 0x3f6a44],
   sand: ['coast_sand_01', 5, 0xc9ab80], adobe: ['clay_plaster', 2, 0xc49a6c], rock: ['rock_face', 2.4, 0],
+  dune: ['coast_sand_01', 8, 0xc9ab80], hill: ['grass_ground', 4, 0], cliff: ['rock_face', 5, 0],
   grass: ['sparse_grass', 2, 0], grassDark: ['grass_ground', 2.5, 0],
   railing: ['rusty_metal_02', 1, 0xb08a2a], canvas: ['denim_fabric', 0.6, 0xb5a682],
 };
@@ -47,12 +48,12 @@ export const DECOR_MODELS = {
   shrubA: { id: 'shrub_02', keep: /^shrub_02_a$/ }, shrubB: { id: 'shrub_02', keep: /^shrub_02_b$/ }, shrubD: { id: 'shrub_02', keep: /^shrub_02_d$/ },
 };
 export const MAP_MODELS = {
-  urban: ['covered_car', 'old_tyre', 'modular_urban_apartments_facade', 'Barrel_02', 'Barrel_01', 'cardboard_box_01', 'metal_trash_can', 'trashbag', 'fire_hydrant', 'street_lamp_01', 'utility_box_01', 'concrete_road_barrier', 'old_tyre', 'plastic_crate_01'],
+  urban: ['wooden_crate_02', 'covered_car', 'old_tyre', 'modular_urban_apartments_facade', 'Barrel_02', 'Barrel_01', 'cardboard_box_01', 'metal_trash_can', 'trashbag', 'fire_hydrant', 'street_lamp_01', 'utility_box_01', 'concrete_road_barrier', 'old_tyre', 'plastic_crate_01'],
   warehouse: ['Barrel_02', 'Barrel_01', 'cardboard_box_01', 'wooden_military_crate', 'wooden_crate_02', 'metal_jerrycan', 'propane_tank', 'plastic_crate_01', 'metal_toolbox', 'utility_box_01'],
-  town: ['covered_car', 'old_tyre', 'modular_urban_apartments_facade', 'metal_trash_can', 'cardboard_box_01', 'trashbag', 'fire_hydrant', 'street_lamp_01', 'shrub_02', 'plastic_crate_01', 'Barrel_02', 'utility_box_01'],
-  desert: ['covered_car', 'old_tyre', 'Barrel_02', 'Barrel_01', 'wooden_military_crate', 'ammo_box', 'metal_jerrycan', 'old_tyre', 'namaqualand_boulder_02', 'shrub_02', 'concrete_road_barrier', 'cardboard_box_01'],
-  facility: ['metal_toolbox', 'cardboard_box_01', 'Barrel_02', 'Barrel_01', 'propane_tank', 'utility_box_01', 'plastic_crate_01', 'concrete_road_barrier'],
-  rooftops: ['covered_car', 'old_tyre', 'modular_urban_apartments_facade', 'modular_factory_facade', 'Barrel_02', 'Barrel_01', 'cardboard_box_01', 'utility_box_01', 'propane_tank', 'metal_jerrycan', 'old_tyre', 'trashbag'],
+  town: ['wooden_crate_02', 'covered_car', 'old_tyre', 'modular_urban_apartments_facade', 'metal_trash_can', 'cardboard_box_01', 'trashbag', 'fire_hydrant', 'street_lamp_01', 'shrub_02', 'plastic_crate_01', 'Barrel_02', 'utility_box_01'],
+  desert: ['wooden_crate_02', 'covered_car', 'old_tyre', 'Barrel_02', 'Barrel_01', 'wooden_military_crate', 'ammo_box', 'metal_jerrycan', 'old_tyre', 'namaqualand_boulder_02', 'shrub_02', 'concrete_road_barrier', 'cardboard_box_01'],
+  facility: ['wooden_crate_02', 'metal_toolbox', 'cardboard_box_01', 'Barrel_02', 'Barrel_01', 'propane_tank', 'utility_box_01', 'plastic_crate_01', 'concrete_road_barrier'],
+  rooftops: ['wooden_crate_02', 'covered_car', 'old_tyre', 'modular_urban_apartments_facade', 'modular_factory_facade', 'Barrel_02', 'Barrel_01', 'cardboard_box_01', 'utility_box_01', 'propane_tank', 'metal_jerrycan', 'old_tyre', 'trashbag'],
 };
 const ALWAYS = ['bolt_action_rifle_7_62', 'service_pistol'];
 

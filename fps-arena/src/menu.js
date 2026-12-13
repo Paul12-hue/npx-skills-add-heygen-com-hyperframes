@@ -50,6 +50,7 @@ export class Menu {
     this.current = name;
     document.querySelectorAll('#menu .screen').forEach((s) => s.classList.toggle('show', s.id === 'menu-' + name));
     $('menu').style.display = 'block';
+    $('menu').classList.toggle('cine', name === 'main');
     if (name === 'play') this.renderPlay();
     if (name === 'loadout') this.renderLoadout();
     if (name === 'weapons') this.renderWeapons();
@@ -67,10 +68,19 @@ export class Menu {
   renderQuick() {
     const p = settings.play;
     const map = MAP_LIST.find((m) => m.id === p.map);
-    $('quick-card').innerHTML = `<h4>QUICK PLAY</h4><div class="q-mode">${MODES[p.mode].name.toUpperCase()}</div>
-      <div class="q-line">${map.name} · ${DIFFICULTY[p.difficulty].name} bots × ${p.mode === 'duel' ? 1 : p.bots} · ${MODES[p.mode].limitLabel} ${p.limit}</div>
-      <div class="q-line">Loadout: ${WEAPONS[settings.loadout.primary].name} / ${WEAPONS[settings.loadout.secondary].name}</div>
-      <div class="q-go">▶ CLICK TO DEPLOY</div>`;
+    const mode = MODES[p.mode];
+    const thumb = this.thumbs[map.id] ? `style="background-image:url(${this.thumbs[map.id]})"` : '';
+    $('quick-card').innerHTML = `<div class="dp-thumb" ${thumb}></div>
+      <div class="dp-body">
+        <div class="dp-kicker">NEXT DEPLOYMENT</div>
+        <div class="dp-mode">${mode.name.toUpperCase()}</div>
+        <div class="dp-meta"><span>${map.name.toUpperCase()}</span><span>${DIFFICULTY[p.difficulty].name.toUpperCase()}</span><span>${p.mode === 'duel' ? 1 : p.bots} BOTS</span><span>${mode.limitLabel.toUpperCase()} ${p.limit}</span></div>
+      </div>
+      <div class="dp-go"><span>DEPLOY</span><i>▶</i></div>`;
+    const lo = settings.loadout;
+    $('top-info').innerHTML = `<div class="ti"><small>PRIMARY</small><b>${WEAPONS[lo.primary].name.toUpperCase()}</b></div>
+      <div class="ti"><small>SECONDARY</small><b>${WEAPONS[lo.secondary].name.toUpperCase()}</b></div>
+      <div class="ti"><small>MAP</small><b>${map.name.toUpperCase()}</b></div>`;
   }
 
   // ---------------------------------------------------------------- play
@@ -250,6 +260,7 @@ export class Menu {
     this.thumbs[id] = url;
     if (this.current === 'maps') this.renderMaps();
     if (this.current === 'play') this.renderPlay();
+    if (this.current === 'main' && id === settings.play.map) this.renderQuick();
   }
 
   // ---------------------------------------------------------------- settings

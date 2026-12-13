@@ -210,6 +210,15 @@ export class MapBuilder {
     this.clip(maxX, h, minZ, maxX + t, 60, maxZ);
   }
 
+  // Invisible world border: movement-only walls at the arena edge, the world outside stays visible
+  border(t = 1) {
+    const { minX, maxX, minZ, maxZ } = this.bounds;
+    this.fence(minX - t, -1, minZ - t, maxX + t, 80, minZ);
+    this.fence(minX - t, -1, maxZ, maxX + t, 80, maxZ + t);
+    this.fence(minX - t, -1, minZ, minX, 80, maxZ);
+    this.fence(maxX, -1, minZ, maxX + t, 80, maxZ);
+  }
+
   // mirror helper: calls fn(sign) for +1 and -1
   mirror(fn) { fn(1); fn(-1); }
 

@@ -53,6 +53,10 @@ Wenn ein Browser die Maussperre (Pointer Lock) blockiert, etwa in eingebetteten 
 - **Echte Gebäudefassaden** aus gescannten Fassaden-Bausätzen (Wohnhaus und Fabrik): Fenster mit spiegelndem Glas, Türen, Sockel, Gesimse und Dachkränze.
 - **Gescannte Objekte:** Fässer, Militär- und Holzkisten, Kartons, Mülltonnen, Kanister, Reifen, Gasflaschen, Kunststoffkisten, Müllsäcke, Werkzeug- und Munitionskisten, alle physikalisch beweglich, mit ihren echten Maßen. Dazu Hydranten, Verteilerkästen, Betonbarrieren, Felsen und Büsche; geparkte Autos unter Abdeckplanen.
 - **Realistische Soldaten:** gerigte Soldatenmodelle (Haut-/Knochenanimation) in Ranger-Grün (Team Blau) und Coyote-Braun (Team Rot). Die Arme halten die Waffe per Inverser Kinematik; Ragdolls bewegen das echte Skelett.
+- **Keine Klötzchen-Welt:** Die Levelgeometrie wird als echte abgerundete Körper erzeugt. Putz, Lehm, Sandsäcke, Fels, Dünen und Hügel haben weiche Kanten und eine leicht unebene, organische Oberfläche; Stahl und Holz bleiben scharfkantig. Kisten-Stapel bestehen aus gescannten Holzkisten.
+- **Offene Welt statt Außenwand:** Der Spielbereich endet an einer unsichtbaren Grenze. Dahinter geht die Welt weiter: in der Stadt Ringstraße mit Bordsteinen, Markierungen, geparkten Autos, Häuserblöcken und Skyline; beim Dorf Hügel, Feldwege und Bauernhöfe; in der Wüste Dünen, Felsformationen, Ruinen und Tafelberge.
+- **Filmischer Look:** AgX-Tonemapping, eigene Farbstimmung pro Map (goldene Stunde, staubiges Grenzland, bedeckt, Neon, Industrie), Filmkorn, Vignette und Schärfe.
+- **First-Person-Arme** mit geformten Ärmeln, Bündchen und Handschuhen mit Fingern, die Griff und Handschutz umschließen.
 - **Gescannte Waffen:** Repetier-Scharfschützengewehr und Dienstpistole sind echte Scans; die übrigen Waffen haben matte Polymer- und Metalloberflächen.
 
 - **Grafikstufen** LOW / MEDIUM / HIGH / ULTRA (Settings → Video). Desktop startet auf ULTRA, Tablets auf HIGH. „Auto resolution“ senkt bei Bedarf die Renderauflösung und schaltet notfalls eine Stufe herunter, damit das Spiel flüssig bleibt.
@@ -72,7 +76,7 @@ Wenn ein Browser die Maussperre (Pointer Lock) blockiert, etwa in eingebetteten 
 - **5 Modi:** Team Deathmatch, Free for All, 1v1 Duel (Best of 5/7/10), Gun Game, Hardpoint.
 - **Bot-KI** in den Stufen Easy, Normal, Hard und Expert: Reaktionszeit, Zielfehler mit Tracking, Deckung, Flankieren, Sliden, Ausweichen, Granaten, Hören von Schüssen und Navmesh-Pfadsuche.
 - **6 Maps:** Downtown (Urban), Depot 9 (Warehouse), Training Town (Nuketown-Stil), Dune Outpost (Desert), Helix Labs (Facility), Skyline (Rooftops).
-- **Menüs:** Play, Loadout (Waffen, Equipment, Skins, Fadenkreuz), Weapons (Arsenal mit Werten), Map Select, Settings (Sensitivity, FOV 70–120, Grafik, Lautstärke, Fadenkreuz, FPS-Anzeige, Invert Mouse, Keybinds).
+- **Menü:** filmische Kamerafahrt auf Augenhöhe durch die gewählte Map mit Soldaten im Vordergrund (volle Grafikpipeline), Glas-Panels, schmale Typografie, Deploy-Karte mit Map-Vorschau. Bereiche: Play, Loadout (Waffen, Equipment, Skins, Fadenkreuz), Weapons (Arsenal mit Werten), Map Select, Settings (Sensitivity, FOV 70–120, Grafik, Lautstärke, Fadenkreuz, FPS-Anzeige, Invert Mouse, Keybinds).
 
 ## Code-Struktur (`src/`)
 
@@ -86,7 +90,9 @@ Wenn ein Browser die Maussperre (Pointer Lock) blockiert, etwa in eingebetteten 
 | `bot.js` | Bot-KI |
 | `nav.js` | Automatisch erzeugtes Navigationsgitter und A* |
 | `collision.js` | AABB-Kollision, Move-and-Slide, Raycasts |
-| `maps.js`, `mapbuilder.js`, `world.js`, `textures.js` | Maps und Rendering der Welt |
+| `maps.js`, `mapbuilder.js`, `world.js`, `textures.js` | Maps und Rendering der Welt (abgerundete Geometrie) |
+| `outskirts.js` | Umgebung außerhalb der Spielgrenze |
+| `crates.js`, `cars.js`, `facade.js`, `decor.js`, `assets.js` | Gescannte Kisten, Autos, Fassaden, Straßenmöbel und Asset-Laden |
 | `modes.js` | Spielmodi |
 | `hud.js`, `menu.js` | Benutzeroberfläche |
 | `audio.js` | Prozedurale WebAudio-Sounds |

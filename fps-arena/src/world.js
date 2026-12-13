@@ -6,6 +6,7 @@ import { buildDetails, updateDetails } from './details.js';
 import { buildMap } from './maps.js';
 import { placeDecor } from './decor.js';
 import { prepareCars, buildCars } from './cars.js';
+import { prepareCrates, buildCrates } from './crates.js';
 import { buildFacades } from './facade.js';
 import { pomCompile } from './assets.js';
 import { getMaterial, materialTile, materialOffset } from './textures.js';
@@ -18,11 +19,68 @@ function makeSky() {
   m.uniforms.skyScale = { value: 1 };
   m.fragmentShader = m.fragmentShader
     .replace('uniform float time;', 'uniform float time;\n\t\tuniform float skyScale;')
-    .replace('gl_FragColor = vec4( texColor, 1.0 );', 'gl_FragColor = vec4( texColor * skyScale, 1.0 );');
+    .replace('gl_FragColor = vec4( texColor, 1.0 );', `vec3 skyC = texColor * skyScale; float skyL = dot(skyC, vec3(0.2126, 0.7152, 0.0722));
+		skyC *= min(1.0, (2.2 + log(1.0 + max(skyL - 2.2, 0.0))) / max(skyL, 1e-4));
+		gl_FragColor = vec4( skyC, 1.0 );`);
   return sky;
 }
 
 const _u = new THREE.Vector3(), _w = new THREE.Vector3(), _c = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+
+
+// edge radius (m), noise displacement amplitude (m), noise frequency and subdivision length per material
+const ROUND = [
+  [/^(dune|hill)$/, { r: 40, rf: 0.49, amp: 1.4, f: 0.045, seg: 4 }],
+  [/^(cliff)$/, { r: 26, rf: 0.42, amp: 1.6, f: 0.12, seg: 2 }],
+  [/^(sand)$/, { r: 0.45, amp: 0.1, f: 0.35, seg: 1.2 }],
+  [/^(rock)$/, { r: 0.4, amp: 0.16, f: 0.6, seg: 0.6 }],
+  [/^(sandbag)$/, { r: 0.14, amp: 0.035, f: 3.5, seg: 0.25 }],
+  [/^(adobe|clay)$/, { r: 0.14, amp: 0.035, f: 0.8, seg: 0.8 }],
+  [/^(grass|grassDark)$/, { r: 0.15, amp: 0.03, f: 0.7, seg: 1.5 }],
+  [/^plaster/, { r: 0.07, amp: 0.012, f: 0.9, seg: 1.2 }],
+  [/^(concrete|trim|roof|sidewalk|barrier|concreteFloor)$/, { r: 0.05, amp: 0.006, f: 1.1, seg: 2 }],
+  [/^brick/, { r: 0.035, amp: 0.008, f: 1, seg: 2 }],
+  [/^(wood|woodDark|crate|pallet|planter|canvas)$/, { r: 0.025, amp: 0, f: 1, seg: 1 }],
+  [/^(metal|metalDark|metalWall|container|panel|darkpanel|techCrate|server|tile|floorTile|helipad|asphalt|facade)/, { r: 0.018, amp: 0, f: 1, seg: 1 }],
+];
+function roundSpec(mat) {
+  for (const [re, sp] of ROUND) if (re.test(mat)) return sp;
+  return { r: 0, amp: 0, f: 1, seg: 1 };
+}
+// positions along a face side of length L: bevel rows near the rounded ends, regular rows inside
+function breaks(L, s0, s1, seg) {
+  const out = [0];
+  if (s0 > 0) out.push(s0 * 0.5, s0);
+  const a = s0, b = L - s1, n = Math.min(24, Math.max(1, Math.ceil((b - a) / seg)));
+  for (let i = 1; i < n; i++) out.push(a + (b - a) * i / n);
+  if (s1 > 0) out.push(L - s1, L - s1 * 0.5);
+  out.push(L);
+  const res = [];
+  for (const x of out) if (!res.length || x - res[res.length - 1] > 1e-4) res.push(Math.min(x, L));
+  return res;
+}
+function boxFaces(mn, mx) {
+  const [x0, y0, z0] = mn, [x1, y1, z1] = mx;
+  return [
+    [[1, 0, 0], [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]]],
+    [[-1, 0, 0], [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]]],
+    [[0, 1, 0], [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]]],
+    [[0, -1, 0], [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]]],
+    [[0, 0, 1], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]],
+    [[0, 0, -1], [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]]],
+  ];
+}
+// smooth 3D value noise, two octaves (0..1)
+function hash3(x, y, z) { const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return h - Math.floor(h); }
+function vnoise(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+  const fx = x - xi, fy = y - yi, fz = z - zi;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz);
+  const L = (a, b, t) => a + (b - a) * t;
+  const c = (i, j, k) => hash3(xi + i, yi + j, zi + k);
+  return L(L(L(c(0, 0, 0), c(1, 0, 0), u), L(c(0, 1, 0), c(1, 1, 0), u), v), L(L(c(0, 0, 1), c(1, 0, 1), u), L(c(0, 1, 1), c(1, 1, 1), u), v), w);
+}
+function fbm(x, y, z) { return vnoise(x, y, z) * 0.65 + vnoise(x * 2.3 + 17, y * 2.3, z * 2.3) * 0.35; }
 
 // Rounded-edge look for the box geometry: bend the shading normal toward each face edge over a few centimetres,
 // so corners catch light like real bevelled concrete, wood and steel instead of being razor sharp.
@@ -71,9 +129,11 @@ export class World {
     this.quality = quality;
     this.disposables = [];
     prepareCars(this);
+    prepareCrates(this);
     for (const b of this.def.boxes) if (b.collide) this.col.add(b.min, b.max, b.mat);
     this.buildMeshes();
     buildCars(this);
+    this.crateCount = buildCrates(this);
     this.facadeCount = buildFacades(this);
     placeDecor(this);
     this.buildSky();
@@ -106,84 +166,95 @@ export class World {
         hash.get(k).push(b);
       }
     }
-    const shared = (b, nrm, p) => {
+    // real rounded geometry instead of sharp boxes: every visual box becomes a rounded solid (edge radius per
+    // material: soft plaster/adobe/sandbags/rock get big organic radii, steel and wood stay crisp) and soft
+    // materials are subdivided and gently displaced with noise so walls, dunes and rocks are not dead flat.
+    const hiQ = this.quality === 'high' || this.quality === 'ultra';
+    const covered = (b, p) => {
       const list = hash.get(Math.floor(p[0] / CELL) * 73856093 ^ Math.floor(p[2] / CELL) * 19349663);
       if (!list) return false;
-      const ax = nrm[0] !== 0 ? 0 : nrm[1] !== 0 ? 1 : 2, sgn = nrm[ax];
-      const f = sgn > 0 ? b.max[ax] : b.min[ax];
-      for (const o of list) {
-        if (o === b) continue;
-        if (p[0] < o.min[0] || p[0] > o.max[0] || p[1] < o.min[1] || p[1] > o.max[1] || p[2] < o.min[2] || p[2] > o.max[2]) continue;
-        if (Math.abs((sgn > 0 ? o.max[ax] : o.min[ax]) - f) < 0.003) return true;
-      }
+      for (const o of list) if (o !== b && p[0] >= o.min[0] && p[0] <= o.max[0] && p[1] >= o.min[1] && p[1] <= o.max[1] && p[2] >= o.min[2] && p[2] <= o.max[2]) return true;
       return false;
     };
     for (const [key, boxes] of groups) {
       const [mat, sh] = key.split('|');
       const tile = materialTile(mat);
       const off = materialOffset(mat) ? 0.5 : 0;
-      const n = boxes.length * 24;
-      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), colr = new Float32Array(n * 3);
-      const edge = new Float32Array(n * 4), tan = new Float32Array(n * 3), bit = new Float32Array(n * 3); // bevel data
-      const idx = new Uint32Array(boxes.length * 36);
-      let v = 0, ii = 0;
+      const shape = roundSpec(mat);
+      const P = [], N = [], UV = [], CO = [], I = [];
       for (const b of boxes) {
-        const [x0, y0, z0] = b.min, [x1, y1, z1] = b.max;
+        const mn = b.min, mx = b.max, y0 = mn[1];
+        const ext = [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]];
         const tint = 0.96 + rnd() * 0.04;
-        const faces = [
-          // normal, 4 corners
-          [[1, 0, 0], [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]]],
-          [[-1, 0, 0], [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]]],
-          [[0, 1, 0], [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]]],
-          [[0, -1, 0], [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]]],
-          [[0, 0, 1], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]],
-          [[0, 0, -1], [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]]],
-        ];
-        for (const [nrm, corners] of faces) {
-          // skip bottom faces resting on the ground
-          if (nrm[1] === -1 && y0 <= 0.001) continue;
-          // face frame for the bevel shader: corner 0->1 is the U axis, 1->2 the V axis
-          const [c0, c1, c2] = corners;
-          const FW = Math.hypot(c1[0] - c0[0], c1[1] - c0[1], c1[2] - c0[2]), FH = Math.hypot(c2[0] - c1[0], c2[1] - c1[1], c2[2] - c1[2]);
-          const T = [(c1[0] - c0[0]) / FW, (c1[1] - c0[1]) / FW, (c1[2] - c0[2]) / FW], Bv = [(c2[0] - c1[0]) / FH, (c2[1] - c1[1]) / FH, (c2[2] - c1[2]) / FH];
-          const fuv = [[0, 0], [FW, 0], [FW, FH], [0, FH]];
-          // edges that continue into a neighbouring coplanar box get no bevel (no seams on walls built from pieces)
-          const sh = (ea, eb, dir) => shared(b, nrm, [(ea[0] + eb[0]) / 2 + dir[0] * 0.03 - nrm[0] * 0.02, (ea[1] + eb[1]) / 2 + dir[1] * 0.03 - nrm[1] * 0.02, (ea[2] + eb[2]) / 2 + dir[2] * 0.03 - nrm[2] * 0.02]) ? 6 : 0;
-          const sL = sh(corners[0], corners[3], [-T[0], -T[1], -T[2]]), sR = sh(corners[1], corners[2], T);
-          const sB = sh(corners[0], corners[1], [-Bv[0], -Bv[1], -Bv[2]]), sT = sh(corners[3], corners[2], Bv);
-          let ci = 0;
-          for (const c of corners) {
-            edge[v * 4] = fuv[ci][0] + sL; edge[v * 4 + 1] = fuv[ci][1] + sB; edge[v * 4 + 2] = FW + sL + sR; edge[v * 4 + 3] = FH + sB + sT; ci++;
-            tan[v * 3] = T[0]; tan[v * 3 + 1] = T[1]; tan[v * 3 + 2] = T[2];
-            bit[v * 3] = Bv[0]; bit[v * 3 + 1] = Bv[1]; bit[v * 3 + 2] = Bv[2];
-            pos[v * 3] = c[0]; pos[v * 3 + 1] = c[1]; pos[v * 3 + 2] = c[2];
-            nor[v * 3] = nrm[0]; nor[v * 3 + 1] = nrm[1]; nor[v * 3 + 2] = nrm[2];
-            let u, w;
-            if (nrm[0] !== 0) { u = c[2] * nrm[0]; w = c[1]; }
-            else if (nrm[1] !== 0) { u = c[0]; w = -c[2]; }
-            else { u = -c[0] * nrm[2]; w = c[1]; }
-            // vertical faces: anchor V at box bottom so patterns line up with edges
-            if (nrm[1] === 0) w = c[1] - y0 + (y0 % tile);
-            uv[v * 2] = u / tile + off; uv[v * 2 + 1] = w / tile + off;
-            let shadeF = nrm[1] === 1 ? 1 : nrm[1] === -1 ? 0.7 : 0.97;
-            // grime / contact darkening toward the bottom of walls
-            if (nrm[1] === 0 && c[1] === y0 && y0 < 0.05 && y1 - y0 > 0.25) shadeF *= 0.82;
-            colr[v * 3] = colr[v * 3 + 1] = colr[v * 3 + 2] = tint * shadeF;
-            v++;
+        const r = Math.min(shape.r, Math.min(ext[0], ext[1], ext[2]) * (shape.rf || 0.3));
+        // sides attached to a neighbour (or resting on the ground) stay square so joined pieces read as one wall
+        const sLo = [0, 0, 0], sHi = [0, 0, 0];
+        for (let ax = 0; ax < 3; ax++) for (const hi of [0, 1]) {
+          let att = ax === 1 && !hi && y0 <= 0.001;
+          if (!att && r > 0) {
+            const o1 = (ax + 1) % 3, o2 = (ax + 2) % 3;
+            for (const [f1, f2] of [[0.5, 0.5], [0.15, 0.5], [0.85, 0.5], [0.5, 0.15], [0.5, 0.85]]) {
+              const q = [0, 0, 0];
+              q[ax] = hi ? mx[ax] + 0.03 : mn[ax] - 0.03; q[o1] = mn[o1] + ext[o1] * f1; q[o2] = mn[o2] + ext[o2] * f2;
+              if (covered(b, q)) { att = true; break; }
+            }
           }
-          const a = v - 4;
-          idx[ii++] = a; idx[ii++] = a + 1; idx[ii++] = a + 2; idx[ii++] = a; idx[ii++] = a + 2; idx[ii++] = a + 3;
+          (hi ? sHi : sLo)[ax] = att ? 0 : r;
+        }
+        const inLo = [mn[0] + sLo[0], mn[1] + sLo[1], mn[2] + sLo[2]], inHi = [mx[0] - sHi[0], mx[1] - sHi[1], mx[2] - sHi[2]];
+        const amp = hiQ ? shape.amp : shape.amp * 0.5, seg = amp > 0 ? (hiQ ? shape.seg : shape.seg * 2) : 1e9;
+        for (const [nrm, corners] of boxFaces(mn, mx)) {
+          if (nrm[1] === -1 && y0 <= 0.001) continue;
+          const [c0, c1, , c3] = corners;
+          const FW = Math.hypot(c1[0] - c0[0], c1[1] - c0[1], c1[2] - c0[2]), FH = Math.hypot(c3[0] - c0[0], c3[1] - c0[1], c3[2] - c0[2]);
+          if (FW < 1e-5 || FH < 1e-5) continue;
+          const T = [(c1[0] - c0[0]) / FW, (c1[1] - c0[1]) / FW, (c1[2] - c0[2]) / FW], V = [(c3[0] - c0[0]) / FH, (c3[1] - c0[1]) / FH, (c3[2] - c0[2]) / FH];
+          const ta = T[0] ? 0 : T[1] ? 1 : 2, va = V[0] ? 0 : V[1] ? 1 : 2;
+          const us = breaks(FW, T[ta] > 0 ? sLo[ta] : sHi[ta], T[ta] > 0 ? sHi[ta] : sLo[ta], seg);
+          const vs = breaks(FH, V[va] > 0 ? sLo[va] : sHi[va], V[va] > 0 ? sHi[va] : sLo[va], seg);
+          const base = P.length / 3, nu = us.length;
+          for (const v of vs) for (const u of us) {
+            const p = [c0[0] + T[0] * u + V[0] * v, c0[1] + T[1] * u + V[1] * v, c0[2] + T[2] * u + V[2] * v];
+            const q = [Math.min(Math.max(p[0], inLo[0]), inHi[0]), Math.min(Math.max(p[1], inLo[1]), inHi[1]), Math.min(Math.max(p[2], inLo[2]), inHi[2])];
+            let d = [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+            const dl = Math.hypot(d[0], d[1], d[2]);
+            let pos = p, n = nrm;
+            if (dl > 1e-6) { n = [d[0] / dl, d[1] / dl, d[2] / dl]; pos = [q[0] + n[0] * r, q[1] + n[1] * r, q[2] + n[2] * r]; }
+            if (amp > 0) {
+              // keep the displacement off the ground line and inside the collision box on walkable tops
+              const k = amp * (pos[1] - y0 < 0.3 && y0 <= 0.001 ? Math.max(0, (pos[1] - y0) / 0.3) : 1) * (n[1] > 0.5 ? 0.5 : 1);
+              const h = (fbm(pos[0] * shape.f, pos[1] * shape.f, pos[2] * shape.f) - 0.5) * 2 * k - (n[1] > 0.5 ? k * 0.5 : 0);
+              pos = [pos[0] + n[0] * h, pos[1] + n[1] * h, pos[2] + n[2] * h];
+            }
+            P.push(pos[0], pos[1], pos[2]); N.push(n[0], n[1], n[2]);
+            let uu, ww;
+            if (nrm[0] !== 0) { uu = p[2] * nrm[0]; ww = p[1]; }
+            else if (nrm[1] !== 0) { uu = p[0]; ww = -p[2]; }
+            else { uu = -p[0] * nrm[2]; ww = p[1]; }
+            if (nrm[1] === 0) ww = p[1] - y0 + (y0 % tile);
+            UV.push(uu / tile + off, ww / tile + off);
+            let shadeF = nrm[1] === 1 ? 1 : nrm[1] === -1 ? 0.7 : 0.97;
+            if (nrm[1] === 0 && y0 < 0.05 && ext[1] > 0.25) shadeF *= 0.82 + 0.18 * Math.min(1, (p[1] - y0) / 0.35);
+            CO.push(tint * shadeF, tint * shadeF, tint * shadeF);
+          }
+          for (let j = 0; j < vs.length - 1; j++) for (let i = 0; i < nu - 1; i++) {
+            const a0 = base + j * nu + i;
+            I.push(a0, a0 + 1, a0 + nu + 1, a0, a0 + nu + 1, a0 + nu);
+          }
         }
       }
+      const nv = P.length / 3;
+      const edge = new Float32Array(nv * 4).fill(50), tan = new Float32Array(nv * 3), bit = new Float32Array(nv * 3);
+      for (let i = 0; i < nv; i++) { edge[i * 4 + 2] = edge[i * 4 + 3] = 100; tan[i * 3] = 1; bit[i * 3 + 1] = 1; }
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, v * 3), 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(nor.subarray(0, v * 3), 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(uv.subarray(0, v * 2), 2));
-      g.setAttribute('color', new THREE.BufferAttribute(colr.subarray(0, v * 3), 3));
-      g.setAttribute('aEdge', new THREE.BufferAttribute(edge.subarray(0, v * 4), 4));
-      g.setAttribute('aTan', new THREE.BufferAttribute(tan.subarray(0, v * 3), 3));
-      g.setAttribute('aBit', new THREE.BufferAttribute(bit.subarray(0, v * 3), 3));
-      g.setIndex(new THREE.BufferAttribute(idx.subarray(0, ii), 1));
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(CO, 3));
+      g.setAttribute('aEdge', new THREE.BufferAttribute(edge, 4));
+      g.setAttribute('aTan', new THREE.BufferAttribute(tan, 3));
+      g.setAttribute('aBit', new THREE.BufferAttribute(bit, 3));
+      g.setIndex(nv > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1));
       g.computeBoundingSphere();
       let material = getMaterial(mat);
       if (material.isMeshStandardMaterial && !material.transparent && this.quality !== 'low') {

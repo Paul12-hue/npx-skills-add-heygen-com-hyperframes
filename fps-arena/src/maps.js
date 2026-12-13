@@ -1,4 +1,5 @@
 // Map definitions. Each map is authored from boxes via MapBuilder.
+import { cityOutskirts, countryOutskirts, desertOutskirts } from './outskirts.js';
 import { MapBuilder } from './mapbuilder.js';
 
 export const MAP_LIST = [
@@ -25,7 +26,7 @@ export function buildMap(id) {
 function urban() {
   const m = new MapBuilder('urban');
   m.bounds = { minX: -38, maxX: 38, minZ: -42, maxZ: 42 };
-  m.theme = { sky: [0x4f8fd6, 0xbfd8ec], fog: [60, 190], sun: [0.5, 0.85, 0.35], sunColor: 0xfff1dc, sunI: 2.6, hemi: [0xcfe3ff, 0x6a6258], hemiI: 1.15, ambient: 'city' };
+  m.theme = { look: 'golden', sky: [0x4f8fd6, 0xe8c9a4], fog: [55, 170], sun: [0.62, 0.36, 0.42], sunColor: 0xffc890, sunI: 3.2, turbidity: 4.5, rayleigh: 1.9, hemi: [0xcfe3ff, 0x6a6258], hemiI: 1.15, ambient: 'city' };
   m.box(-40, -1, -44, 40, 0, 44, 'asphalt');
   // sidewalks (visual)
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -34,7 +35,8 @@ function urban() {
   // road markings
   for (let z = -40; z < 40; z += 6) if (Math.abs(z) > 8) m.deco(-0.12, 0, z, 0.12, 0.025, z + 3, 'paint');
   for (let x = -36; x < 36; x += 6) if (Math.abs(x) > 8) m.deco(x, 0, -0.12, x + 3, 0.025, 0.12, 'paint');
-  m.perimeter(16, 'facade');
+  m.border();
+  cityOutskirts(m);
 
   // NE: two-storey office
   m.building(10, -26, 26, -10, {
@@ -140,7 +142,7 @@ function urban() {
 function warehouse() {
   const m = new MapBuilder('warehouse');
   m.bounds = { minX: -34, maxX: 34, minZ: -24, maxZ: 24 };
-  m.theme = { sky: [0x2a3340, 0x5a6470], fog: [40, 120], sun: [0.3, 1, 0.2], sunColor: 0xfff0d8, sunI: 0.7, hemi: [0xd8e4f0, 0x4a4036], hemiI: 1.5, ambient: 'indoor', indoor: true, noShadowSun: false };
+  m.theme = { look: 'industrial', sky: [0x2a3340, 0x5a6470], fog: [40, 120], sun: [0.3, 1, 0.2], sunColor: 0xfff0d8, sunI: 0.7, hemi: [0xd8e4f0, 0x4a4036], hemiI: 1.5, ambient: 'indoor', indoor: true, noShadowSun: false };
   m.box(-36, -1, -26, 36, 0, 26, 'concreteFloor');
   m.perimeter(11, 'metalWall');
   // roof with skylights (visual only so light comes in)
@@ -224,14 +226,12 @@ function warehouse() {
 function town() {
   const m = new MapBuilder('town');
   m.bounds = { minX: -30, maxX: 30, minZ: -22, maxZ: 22 };
-  m.theme = { sky: [0x6aa8ff, 0xe4f0ff], fog: [70, 200], sun: [-0.4, 0.9, 0.5], sunColor: 0xffffff, sunI: 2.8, hemi: [0xdbeaff, 0x5f7a4a], hemiI: 1.2, ambient: 'wind' };
+  m.theme = { look: 'overcast', sky: [0x8aa8c8, 0xd8dde0], fog: [60, 180], sun: [-0.5, 0.62, 0.5], sunColor: 0xffe8cc, sunI: 2.5, clouds: 0.62, turbidity: 5, hemi: [0xdbeaff, 0x5f7a4a], hemiI: 1.2, ambient: 'wind' };
   m.box(-32, -1, -24, 32, 0, 24, 'grass');
   m.deco(-12, 0, -22, 12, 0.02, 22, 'asphalt');
   m.deco(-30, 0, -2, 30, 0.02, 2, 'sidewalk');
-  m.perimeter(4, 'fence');
-  // backdrop hills
-  m.deco(-60, 0, -60, 60, 6, -24, 'grassDark'); m.deco(-60, 0, 24, 60, 6, 60, 'grassDark');
-  m.deco(-60, 0, -24, -32, 7, 24, 'grassDark'); m.deco(32, 0, -24, 60, 7, 24, 'grassDark');
+  m.border();
+  countryOutskirts(m);
 
   m.mirror((s) => {
     const X = (v) => v * s; // mirror x
@@ -297,12 +297,12 @@ function town() {
 function desert() {
   const m = new MapBuilder('desert');
   m.bounds = { minX: -42, maxX: 42, minZ: -42, maxZ: 42 };
-  m.theme = { sky: [0x4f9ae0, 0xf2dcb0], fog: [70, 220], sun: [0.6, 0.75, -0.3], sunColor: 0xffe2b0, sunI: 3.0, hemi: [0xfff0d0, 0x9a7a50], hemiI: 1.0, ambient: 'wind' };
+  m.theme = { look: 'frontier', sky: [0x5f9ad0, 0xf0d0a0], fog: [50, 160], sun: [0.7, 0.42, -0.35], sunColor: 0xffcf98, sunI: 3.2, turbidity: 7, rayleigh: 2.2, hemi: [0xfff0d0, 0x9a7a50], hemiI: 1.0, ambient: 'wind' };
   m.box(-44, -1, -44, 44, 0, 44, 'sand');
   // cliffs around
   const cliff = (x0, z0, x1, z1, h) => m.box(x0, 0, z0, x1, h, z1, 'rock');
-  cliff(-50, -50, 50, -42, 14); cliff(-50, 42, 50, 50, 13); cliff(-50, -42, -42, 42, 12); cliff(42, -42, 50, 42, 15);
-  m.clip(-50, 12, -50, 50, 60, -42); m.clip(-50, 12, 42, 50, 60, 50); m.clip(-50, 12, -42, -42, 60, 42); m.clip(42, 12, -42, 50, 60, 42);
+  m.border();
+  desertOutskirts(m);
   cliff(-42, -42, -34, -30, 7); cliff(34, 32, 42, 42, 8); cliff(-42, 34, -30, 42, 6); cliff(36, -42, 42, -34, 9);
 
   // central compound
@@ -374,7 +374,7 @@ function desert() {
 function facility() {
   const m = new MapBuilder('facility');
   m.bounds = { minX: -34, maxX: 34, minZ: -30, maxZ: 30 };
-  m.theme = { sky: [0x05070f, 0x1a2440], fog: [35, 140], sun: [-0.3, 0.9, 0.4], sunColor: 0x9fb8ff, sunI: 1.0, hemi: [0x7f96d0, 0x202634], hemiI: 1.25, ambient: 'tech', night: true, stars: true };
+  m.theme = { look: 'neon', sky: [0x05070f, 0x1a2440], fog: [35, 140], sun: [-0.3, 0.9, 0.4], sunColor: 0x9fb8ff, sunI: 1.0, hemi: [0x7f96d0, 0x202634], hemiI: 1.25, ambient: 'tech', night: true, stars: true };
   m.box(-36, -1, -32, 36, 0, 32, 'floorTile');
   m.perimeter(8, 'darkpanel');
   for (let x = -32; x <= 32; x += 8) { m.deco(x - 0.1, 6.5, -30.01, x + 0.1, 7.5, -29.9, 'neonC'); m.deco(x - 0.1, 6.5, 29.9, x + 0.1, 7.5, 30.01, 'neonC'); }
@@ -449,7 +449,7 @@ function rooftops() {
   const m = new MapBuilder('rooftops');
   m.bounds = { minX: -40, maxX: 40, minZ: -34, maxZ: 34 };
   m.killY = 4;
-  m.theme = { sky: [0x23305e, 0xff9a62], fog: [80, 260], sun: [-0.85, 0.2, 0.25], sunColor: 0xffb27a, sunI: 2.6, hemi: [0xffc8a8, 0x3a3048], hemiI: 1.15, ambient: 'high', sunset: true };
+  m.theme = { look: 'neon', sky: [0x23305e, 0xff9a62], fog: [80, 260], sun: [-0.85, 0.2, 0.25], sunColor: 0xffb27a, sunI: 2.6, hemi: [0xffc8a8, 0x3a3048], hemiI: 1.15, ambient: 'high', sunset: true };
   // street far below (visual)
   m.deco(-200, -0.1, -200, 200, 0, 200, 'asphalt');
   const roof = (x0, z0, x1, z1, y, mat = 'roof', wall = 'facade') => {

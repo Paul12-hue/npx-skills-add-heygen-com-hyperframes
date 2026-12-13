@@ -417,7 +417,8 @@ export class Game {
       if (!this._sunSet) {
         this._sunSet = true;
         const th = this.world.def.theme;
-        this.gfx.setSun(this.world.sunDir, th.sunColor, th.indoor || th.night ? 0 : th.sunset ? 0.75 : 0.6);
+        this.gfx.setSun(this.world.sunDir, th.sunColor, th.indoor || th.night ? 0 : th.sunset ? 0.45 : 0.3);
+        this.gfx.setLook(th.look || 'neutral');
       }
       this.gfx.render(vmVisible);
       return;
