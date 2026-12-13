@@ -106,7 +106,7 @@ class App {
       saveSettings();
       if (this.menuWorld) { this.menuScene.remove(this.menuWorld.group); this.menuWorld.dispose(); this.menuWorld = null; }
       this.game = new Game(this.renderer, this.viewmodel, this.hud, { mode: p.mode, difficulty: p.difficulty, bots: p.bots, map: p.map, limit });
-      this.game.gfx = this.gfx;
+      this.game.gfx = this.gfx; this.game.app = this;
       this.gfx.attach(this.game.scene, this.game.camera, this.viewmodel);
       this.game.resize(window.innerWidth, window.innerHeight);
       this.state = 'game';

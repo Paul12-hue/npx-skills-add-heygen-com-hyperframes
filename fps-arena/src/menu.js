@@ -298,6 +298,8 @@ export class Menu {
         break;
       case 'touch': {
         const t = settings.touch;
+        toggle('Einfache Steuerung (wenige große Knöpfe, automatisch nachladen)', () => t.simple, (v) => { t.simple = v; });
+        toggle('Automatisch schießen, wenn ein Gegner im Fadenkreuz ist', () => t.autoFire, (v) => { t.autoFire = v; });
         slider('Look sensitivity', () => t.lookSens, (v) => { t.lookSens = v; }, 0.3, 3, 0.05, (v) => v.toFixed(2));
         slider('Button size', () => t.buttonScale, (v) => { t.buttonScale = v; }, 0.75, 1.4, 0.05, (v) => `${Math.round(v * 100)}%`);
         slider('Button opacity', () => t.opacity, (v) => { t.opacity = v; }, 0.3, 1, 0.05, (v) => `${Math.round(v * 100)}%`);
@@ -305,7 +307,7 @@ export class Menu {
         toggle('Second fire button (left)', () => t.leftFire, (v) => { t.leftFire = v; });
         const hb = el('button', 'btn', 'SHOW CONTROLS HELP AGAIN');
         hb.style.marginTop = '12px'; hb.style.alignSelf = 'flex-start';
-        hb.onclick = () => { t.helpSeen = false; saveSettings(); audio.ui('click'); hb.textContent = 'SHOWN ON NEXT MATCH / RESUME'; };
+        hb.onclick = () => { t.helpSeen = false; t.helpSeen2 = false; saveSettings(); audio.ui('click'); hb.textContent = 'SHOWN ON NEXT MATCH / RESUME'; };
         body.appendChild(hb);
         body.appendChild(el('div', 'set-note', 'Touch controls appear automatically on tablets. Left thumb: move (push fully forward to sprint). Right side: swipe to look.'));
         break;

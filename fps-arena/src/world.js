@@ -20,6 +20,36 @@ function makeSky() {
 
 const _u = new THREE.Vector3(), _w = new THREE.Vector3(), _c = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 
+// Rounded-edge look for the box geometry: bend the shading normal toward each face edge over a few centimetres,
+// so corners catch light like real bevelled concrete, wood and steel instead of being razor sharp.
+function bevelMaterial(base) {
+  const m = base.clone();
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec4 aEdge; attribute vec3 aTan; attribute vec3 aBit;
+        varying vec4 vEdge; varying vec3 vBT; varying vec3 vBB;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vEdge = aEdge;
+        vBT = normalize((viewMatrix * vec4(aTan, 0.0)).xyz);
+        vBB = normalize((viewMatrix * vec4(aBit, 0.0)).xyz);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec4 vEdge; varying vec3 vBT; varying vec3 vBB;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          float r = min(0.045, 0.22 * min(vEdge.z, vEdge.w));
+          vec4 dEdge = vec4(vEdge.x, vEdge.z - vEdge.x, vEdge.y, vEdge.w - vEdge.y);
+          vec4 w = 1.0 - clamp(dEdge / r, 0.0, 1.0);
+          w *= w;
+          vec3 bend = vBT * (w.y - w.x) + vBB * (w.w - w.z);
+          normal = normalize(normal + bend * 1.25);
+        }`);
+  };
+  m.customProgramCacheKey = () => 'bevel';
+  return m;
+}
+
 export class World {
   constructor(mapId, quality = 'high', withNav = true) {
     this.mapId = mapId;
@@ -58,6 +88,7 @@ export class World {
       const off = materialOffset(mat) ? 0.5 : 0;
       const n = boxes.length * 24;
       const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), colr = new Float32Array(n * 3);
+      const edge = new Float32Array(n * 4), tan = new Float32Array(n * 3), bit = new Float32Array(n * 3); // bevel data
       const idx = new Uint32Array(boxes.length * 36);
       let v = 0, ii = 0;
       for (const b of boxes) {
@@ -75,7 +106,16 @@ export class World {
         for (const [nrm, corners] of faces) {
           // skip bottom faces resting on the ground
           if (nrm[1] === -1 && y0 <= 0.001) continue;
+          // face frame for the bevel shader: corner 0->1 is the U axis, 1->2 the V axis
+          const [c0, c1, c2] = corners;
+          const FW = Math.hypot(c1[0] - c0[0], c1[1] - c0[1], c1[2] - c0[2]), FH = Math.hypot(c2[0] - c1[0], c2[1] - c1[1], c2[2] - c1[2]);
+          const T = [(c1[0] - c0[0]) / FW, (c1[1] - c0[1]) / FW, (c1[2] - c0[2]) / FW], Bv = [(c2[0] - c1[0]) / FH, (c2[1] - c1[1]) / FH, (c2[2] - c1[2]) / FH];
+          const fuv = [[0, 0], [FW, 0], [FW, FH], [0, FH]];
+          let ci = 0;
           for (const c of corners) {
+            edge[v * 4] = fuv[ci][0]; edge[v * 4 + 1] = fuv[ci][1]; edge[v * 4 + 2] = FW; edge[v * 4 + 3] = FH; ci++;
+            tan[v * 3] = T[0]; tan[v * 3 + 1] = T[1]; tan[v * 3 + 2] = T[2];
+            bit[v * 3] = Bv[0]; bit[v * 3 + 1] = Bv[1]; bit[v * 3 + 2] = Bv[2];
             pos[v * 3] = c[0]; pos[v * 3 + 1] = c[1]; pos[v * 3 + 2] = c[2];
             nor[v * 3] = nrm[0]; nor[v * 3 + 1] = nrm[1]; nor[v * 3 + 2] = nrm[2];
             let u, w;
@@ -100,9 +140,20 @@ export class World {
       g.setAttribute('normal', new THREE.BufferAttribute(nor.subarray(0, v * 3), 3));
       g.setAttribute('uv', new THREE.BufferAttribute(uv.subarray(0, v * 2), 2));
       g.setAttribute('color', new THREE.BufferAttribute(colr.subarray(0, v * 3), 3));
+      g.setAttribute('aEdge', new THREE.BufferAttribute(edge.subarray(0, v * 4), 4));
+      g.setAttribute('aTan', new THREE.BufferAttribute(tan.subarray(0, v * 3), 3));
+      g.setAttribute('aBit', new THREE.BufferAttribute(bit.subarray(0, v * 3), 3));
       g.setIndex(new THREE.BufferAttribute(idx.subarray(0, ii), 1));
       g.computeBoundingSphere();
-      const mesh = new THREE.Mesh(g, getMaterial(mat));
+      let material = getMaterial(mat);
+      if (material.isMeshStandardMaterial && !material.transparent && this.quality !== 'low') {
+        if (!this.bevelMats) this.bevelMats = new Map();
+        if (!this.bevelMats.has(mat)) { const bm = bevelMaterial(material); this.bevelMats.set(mat, bm); this.disposables.push(bm); }
+        material = this.bevelMats.get(mat);
+      }
+      const mesh = new THREE.Mesh(g, material);
+      // floors and polished surfaces get screen-space reflections on ULTRA
+      if (/^(asphalt|concreteFloor|floorTile|tile|helipad|roof|metal|panel|darkpanel|glassDark|carRed|carBlue|carWhite|carYellow|busBody|server)$/.test(mat)) mesh.userData.reflective = true;
       mesh.castShadow = sh === 's' && this.quality !== 'low';
       mesh.receiveShadow = this.quality !== 'low';
       mesh.matrixAutoUpdate = false;

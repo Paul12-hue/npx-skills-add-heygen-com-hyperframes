@@ -204,9 +204,9 @@ const PAINTERS = {
 };
 
 // Texture quality: resolution of generated surfaces and anisotropic filtering (set from the renderer)
-let TEX_RES = 512, MAX_ANISO = 8, DETAIL_MAPS = true;
+let TEX_RES = 1024, MAX_ANISO = 8, DETAIL_MAPS = true;
 export function setTextureQuality(quality, maxAniso) {
-  const res = quality === 'low' || quality === 'medium' ? 256 : 512, det = quality !== 'low';
+  const res = quality === 'ultra' ? 1024 : quality === 'low' || quality === 'medium' ? 256 : 512, det = quality !== 'low';
   if (res !== TEX_RES || det !== DETAIL_MAPS) matCache.clear();
   TEX_RES = res; DETAIL_MAPS = det;
   MAX_ANISO = Math.max(1, Math.min(16, maxAniso || 8));

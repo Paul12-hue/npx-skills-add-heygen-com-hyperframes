@@ -29,7 +29,7 @@ const DEFAULTS = {
   invertY: false,
   damageNumbers: true,
   toggleAds: false,
-  touch: { buttonScale: 1, opacity: 0.85, lookSens: 1, aimAssist: true, leftFire: true, helpSeen: false },
+  touch: { buttonScale: 1, opacity: 0.85, lookSens: 1, aimAssist: true, leftFire: true, helpSeen: false, simple: true, autoFire: true, helpSeen2: false },
   crosshair: { style: 'crossdot', color: '#ffffff', size: 8, gap: 5, thickness: 2, outline: true, dynamic: true },
   keys: { ...DEFAULT_KEYS },
   loadout: { primary: 'm4', secondary: 'pistol', equipment: 'frag', skins: {} },

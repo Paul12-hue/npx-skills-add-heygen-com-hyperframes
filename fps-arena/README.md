@@ -34,11 +34,14 @@ npm run build   # oder: node build.mjs  →  dist/index.html
 
 Auf iPad und anderen Touch-Geräten erscheinen automatisch Bildschirm-Steuerelemente. Am besten im Querformat spielen.
 
-- **Linker Daumen-Stick (sichtbar, mit Beschriftung):** laufen. Stick ganz nach vorn in die Zone „▲ SPRINT“ schieben = Sprint, noch weiter = Tactical Sprint.
-- **Rechte Seite wischen:** umsehen. Auch die Feuer-Buttons drehen beim Halten und Ziehen die Kamera. Eine Zielhilfe bremst das Fadenkreuz über Gegnern leicht ab.
-- **Große Buttons mit Symbol und deutscher Beschriftung:** FEUER (zusätzlich links oben), ZIELEN (Tippen schaltet um), SPRUNG, DUCKEN (im Sprint = Slide), NACHLADEN, WAFFE, GRANATE, MESSER. Oben rechts: Scoreboard, Hilfe (?) und Pause. Auf die Waffenleiste tippen wechselt ebenfalls die Waffe.
-- Beim ersten Start erklärt eine Hilfe-Karte alle Bedienelemente (jederzeit über „?“ erneut aufrufbar).
-- Settings → TOUCH: Blick-Empfindlichkeit, Button-Größe, Deckkraft, Zielhilfe, zweiter Feuer-Button.
+**Einfache Steuerung (Standard):**
+
+- **Linker Daumen:** laufen. Ganz nach vorn schieben = sprinten.
+- **Rechter Daumen:** wischen = umsehen. Sobald ein Gegner im Fadenkreuz ist, **schießt du automatisch** (Anzeige „AUTO-FEUER“). Nachladen passiert ebenfalls automatisch.
+- **Nur vier große Knöpfe:** FEUER (optional, falls du selbst abdrücken willst), ZIELEN (Visier an/aus), SPRUNG, DUCKEN (im Sprint = rutschen). Dazu ein kleiner WAFFE-Knopf; auch ein Tipp auf die Waffenanzeige wechselt die Waffe.
+
+**Profi-Steuerung:** Settings → TOUCH → „Einfache Steuerung“ ausschalten. Dann gibt es zusätzlich NACHLADEN, GRANATE, MESSER, Scoreboard, einen zweiten Feuerknopf und Tactical Sprint (Stick über den Rand hinaus). Dort lassen sich auch Auto-Feuer, Blick-Empfindlichkeit, Button-Größe, Deckkraft und Zielhilfe einstellen.
+
 - Tipp: In Safari „Zum Home-Bildschirm“ hinzufügen, dann läuft das Spiel im Vollbild.
 
 Wenn ein Browser die Maussperre (Pointer Lock) blockiert, etwa in eingebetteten Vorschauen, läuft das Spiel trotzdem: Die Maus steuert dann ohne Sperre. Esc pausiert.
@@ -47,7 +50,9 @@ Wenn ein Browser die Maussperre (Pointer Lock) blockiert, etwa in eingebetteten 
 
 - **Grafikstufen** LOW / MEDIUM / HIGH / ULTRA (Settings → Video). Desktop startet auf ULTRA, Tablets auf HIGH. „Auto resolution“ senkt bei Bedarf die Renderauflösung und schaltet notfalls eine Stufe herunter, damit das Spiel flüssig bleibt.
 - Physikalischer Himmel mit Wolken, bildbasierte Beleuchtung, Nebel, weiche mitlaufende Schatten, Ambient Occlusion, Bloom, Farbkorrektur und Kantenglättung.
-- Detaillierte Oberflächen (Normal- und Rauheitskarten), Gebäudefassaden mit Fenstern, Gras und Bäume im Wind, Pfützen mit Spiegelung.
+- Detaillierte Oberflächen (Normal- und Rauheitskarten, auf ULTRA in 1024er-Auflösung), Kanten mit abgerundeter Lichtkante, Gebäudefassaden mit Fenstern, Gras und Bäume im Wind, Pfützen.
+- ULTRA: echte Bildschirmraum-Spiegelungen (SSR) auf Böden, Pfützen, Autolack und Glas; Lichtstrahlen (God Rays), wenn man in Richtung Sonne schaut.
+- Offene Rotpunktvisiere mit leuchtendem Punkt: Beim Zielen sieht man klar durch die Optik.
 - **Echte Starrkörperphysik** (cannon-es, g = 9,81 m/s², reale Massen): Fässer, Kisten, Kartons, Pylonen, Tonnen, Eimer und Dosen lassen sich anschießen, umrennen und wegsprengen. Rote Fässer explodieren und lösen Kettenreaktionen aus.
 - **Ragdolls:** Getroffene Gegner fallen physikalisch korrekt in Schussrichtung, die Waffe fällt ihnen aus der Hand.
 - Granaten prallen und rollen physikalisch, Patronenhülsen fliegen klimpernd auf den Boden.

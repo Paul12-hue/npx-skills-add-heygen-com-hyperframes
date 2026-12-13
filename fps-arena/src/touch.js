@@ -52,8 +52,20 @@ export class TouchControls {
       <div class="t-stick"><div class="t-sprint">▲ SPRINT</div><div class="t-ring"></div><div class="t-knob"></div><div class="t-stick-label">BEWEGEN</div></div>
       <div class="t-look-hint">Wischen zum Umsehen</div>
       ${BUTTONS.map(([id, label, , icon, cls]) => `<div class="t-btn ${cls}" data-id="${id}">${ICON[icon]}${label ? `<span>${label}</span>` : ''}</div>`).join('')}
+      <div class="t-autofire">AUTO-FEUER</div>
       <div class="t-helpbox">
-        <div class="t-help-card">
+        <div class="t-help-card t-help-simple">
+          <h2>SO EINFACH GEHT'S</h2>
+          <div class="t-help-grid t-help-grid2">
+            <div><b>Linker Daumen = Laufen</b>Links auflegen und schieben. Ganz nach vorn = sprinten.</div>
+            <div><b>Rechter Daumen = Umsehen</b>Rechts wischen. Sobald ein Gegner im Fadenkreuz ist, <b class="y">schießt du automatisch</b>.</div>
+            <div><b>ZIELEN</b>Antippen = durchs Visier schauen (genauer). Nochmal = zurück.</div>
+            <div><b>SPRUNG · DUCKEN</b>Springen und ducken. Ducken beim Sprinten = rutschen.</div>
+          </div>
+          <p>Nachladen passiert automatisch. Waffe wechseln: kleiner WAFFE-Knopf oder oben auf die Waffe tippen.<br>Mehr Knöpfe (Granate, Messer …): Pause → Settings → Touch → „Einfache Steuerung“ aus.</p>
+          <button class="btn primary t-help-ok">LOS GEHT'S</button>
+        </div>
+        <div class="t-help-card t-help-pro">
           <h2>STEUERUNG</h2>
           <div class="t-help-grid">
             <div><b>Linker Daumen</b>Irgendwo links auflegen und ziehen = laufen. Ganz nach vorn schieben = <b class="y">Sprinten</b>, über den Rand hinaus = <b class="y">Tactical Sprint</b>.</div>
@@ -64,7 +76,7 @@ export class TouchControls {
             <div><b>GRANATE · MESSER</b>Ausrüstung werfen · Nahkampfangriff (von hinten sofort tödlich).</div>
           </div>
           <p>Größe der Buttons, Umsehen-Empfindlichkeit und Zielhilfe: Pause → Settings → Touch.</p>
-          <button class="btn primary t-help-ok">LOS GEHT'S</button>
+          <button class="btn primary t-help-ok t-help-ok2">LOS GEHT'S</button>
         </div>
       </div>`;
     document.body.appendChild(root);
@@ -83,7 +95,8 @@ export class TouchControls {
     root.addEventListener('touchmove', (e) => this.move(e), opt);
     root.addEventListener('touchend', (e) => this.end(e), opt);
     root.addEventListener('touchcancel', (e) => this.end(e), opt);
-    root.querySelector('.t-help-ok').addEventListener('click', () => this.showHelp(false));
+    root.querySelectorAll('.t-help-ok').forEach((b) => b.addEventListener('click', () => this.showHelp(false)));
+    this.autoEl = root.querySelector('.t-autofire');
     // iOS: no pinch-zoom / double-tap zoom while playing
     document.addEventListener('gesturestart', (e) => e.preventDefault());
     document.addEventListener('dblclick', (e) => e.preventDefault());
@@ -95,6 +108,7 @@ export class TouchControls {
     this.root.style.setProperty('--ts', String(t.buttonScale));
     this.root.style.setProperty('--to', String(t.opacity));
     this.root.classList.toggle('no-left-fire', !t.leftFire);
+    this.root.classList.toggle('simple', !!t.simple);
   }
 
   setVisible(v) {
@@ -106,7 +120,7 @@ export class TouchControls {
     else {
       this.applySettings();
       this.resetStick();
-      if (!settings.touch.helpSeen) this.showHelp(true);
+      if (!(settings.touch.simple ? settings.touch.helpSeen2 : settings.touch.helpSeen)) this.showHelp(true);
     }
   }
 
@@ -114,7 +128,7 @@ export class TouchControls {
     this.helpEl.style.display = v ? 'flex' : 'none';
     this.helpOpen = v;
     if (v) this.releaseAll();
-    else if (!settings.touch.helpSeen) { settings.touch.helpSeen = true; saveSettings(); }
+    else if (settings.touch.simple ? !settings.touch.helpSeen2 : !settings.touch.helpSeen) { if (settings.touch.simple) settings.touch.helpSeen2 = true; else settings.touch.helpSeen = true; saveSettings(); }
   }
 
   releaseAll() {
@@ -220,6 +234,9 @@ export class TouchControls {
     }
   }
 
+  // flash the auto-fire badge while it is shooting
+  setAutoFire(on) { if (this.autoEl && on !== this._af) { this._af = on; this.autoEl.classList.toggle('on', on); } }
+
   updateStick(dx, dy) {
     const R = 70 * settings.touch.buttonScale;
     const d = Math.hypot(dx, dy);
@@ -237,7 +254,7 @@ export class TouchControls {
     }
     // sprint when pushed (almost) fully forward; past the rim = tactical sprint
     let sp = 0;
-    if (ny < -0.7 && mag > 0.85) sp = mag > 1.35 ? 2 : 1;
+    if (ny < -0.7 && mag > 0.85) sp = mag > 1.35 && !settings.touch.simple ? 2 : 1;
     if (sp) want.add(K.sprint);
     for (const k of this.moveKeys) if (!want.has(k)) release(k);
     for (const k of want) if (!this.moveKeys.has(k)) press(k);

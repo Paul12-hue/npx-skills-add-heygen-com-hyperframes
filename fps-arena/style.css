@@ -341,3 +341,21 @@ body.touch #minimap { width: 130px; height: 130px; }
 body.touch #slots .slot { padding: 8px 12px; }
 body.touch #reload-hint, body.touch #fps { display: none !important; }
 body.touch #killfeed { top: 92px; right: auto; left: 50%; transform: translateX(-50%); align-items: center; }
+
+/* ---- simple touch mode: only the essentials, bigger and further apart ---- */
+#touch .t-help-pro { display: none; }
+#touch.simple .t-help-pro { display: none; }
+#touch:not(.simple) .t-help-simple { display: none; }
+#touch:not(.simple) .t-help-pro { display: block; }
+.t-help-grid2 { grid-template-columns: 1fr 1fr; }
+#touch.simple .t-fireL, #touch.simple .t-reload, #touch.simple .t-nade, #touch.simple .t-melee, #touch.simple .t-score { display: none !important; }
+#touch.simple .t-fire { --s: 150px; right: calc(150px * var(--ts)); bottom: calc(70px * var(--ts)); }
+#touch.simple .t-ads { --s: 106px; right: calc(320px * var(--ts)); bottom: calc(110px * var(--ts)); }
+#touch.simple .t-jump { --s: 106px; right: calc(26px * var(--ts)); bottom: calc(196px * var(--ts)); }
+#touch.simple .t-crouch { --s: 96px; right: calc(26px * var(--ts)); bottom: calc(52px * var(--ts)); }
+#touch.simple .t-swap { --s: 74px; right: calc(186px * var(--ts)); bottom: calc(262px * var(--ts)); }
+#touch.simple .t-stick .t-sprint { font-size: 13px; }
+.t-autofire { position: absolute; left: 50%; top: calc(50% + 46px); transform: translateX(-50%); padding: 4px 10px; border-radius: 6px;
+  font: 800 12px/1 system-ui, sans-serif; letter-spacing: 0.12em; color: #fff; background: rgba(255,70,60,0.85); opacity: 0; transition: opacity 0.12s; pointer-events: none; }
+.t-autofire.on { opacity: 0.9; }
+#touch:not(.simple) .t-autofire { display: none; }

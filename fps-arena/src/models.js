@@ -54,6 +54,23 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
   const B = (p, w, h, d, mat, x, y, z, rx, ry, rz) => add(p, boxGeo(w, h, d), mat, x, y, z, rx, ry, rz);
   const C = (p, r, len, mat, x, y, z, seg) => add(p, cylGeo(r, len, seg), mat, x, y, z);
   const group = (p, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
+  // open reflex sight: thin frame around the line of sight, nearly clear glass, glowing dot at the sight line
+  const redDot = (y, zf, zb, w, h, base = true) => {
+    const t = 0.0035, len = zb - zf, zc = (zf + zb) / 2;
+    const frame = new THREE.MeshStandardMaterial({ color: 0x1c1e22, roughness: 0.4, metalness: 0.6 });
+    // hood: top, sides and bottom lip, longer at the front like a real reflex sight
+    add(root, new THREE.BoxGeometry(w + 2 * t, t, len), frame, 0, y + h / 2 + t / 2, zc);
+    add(root, new THREE.BoxGeometry(t, h + t, len), frame, -(w / 2 + t / 2), y, zc);
+    add(root, new THREE.BoxGeometry(t, h + t, len), frame, w / 2 + t / 2, y, zc);
+    add(root, new THREE.BoxGeometry(w + 2 * t, t * 1.4, len), frame, 0, y - h / 2 - t * 0.7, zc);
+    if (base) add(root, new THREE.BoxGeometry(w * 0.9, 0.012, len * 0.8), M.dark, 0, y - h / 2 - t * 1.4 - 0.006, zc);
+    const lens = new THREE.MeshStandardMaterial({ color: 0xa8d8ff, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.16, depthWrite: false, emissive: 0x0a1a2a, emissiveIntensity: 0.4 });
+    add(root, new THREE.PlaneGeometry(w, h), lens, 0, y, zf + 0.002);
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0011, 16), new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false }));
+    dot.position.set(0, y, zf + 0.004); root.add(dot);
+    const glow = new THREE.Mesh(new THREE.CircleGeometry(0.0034, 16), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.28, toneMapped: false, depthWrite: false }));
+    glow.position.set(0, y, zf + 0.0035); root.add(glow);
+  };
   let muzzleZ = -0.6, muzzleY = 0.02, sightY = 0.08, sightZ = 0, leftHand = new THREE.Vector3(0, -0.03, -0.3);
   let scope = false;
 
@@ -66,10 +83,10 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
       B(root, 0.05, 0.07, 0.2, M.body, 0, -0.005, 0.22); B(root, 0.055, 0.1, 0.05, M.dark, 0, -0.02, 0.34);
       B(root, 0.035, 0.1, 0.045, M.dark, 0, -0.08, 0.06, 0.3);
       parts.mag = group(root, 0, -0.08, -0.1); B(parts.mag, 0.032, 0.13, 0.065, M.dark, 0, -0.03, 0, -0.15);
-      B(root, 0.03, 0.045, 0.09, M.dark, 0, 0.065, -0.03); B(root, 0.028, 0.03, 0.005, M.glass, 0, 0.075, -0.075); add(root, new THREE.SphereGeometry(0.0035, 6, 6), M.red, 0, 0.078, -0.07);
+      redDot(0.084, -0.078, 0.0, 0.036, 0.03);
       B(root, 0.012, 0.02, 0.1, M.accent, 0.031, 0.0, -0.06);
       parts.bolt = group(root, 0.032, 0.012, -0.02); B(parts.bolt, 0.008, 0.015, 0.05, M.metal, 0, 0, 0);
-      muzzleZ = -0.74; muzzleY = 0.01; sightY = 0.078; leftHand.set(0, -0.035, -0.36);
+      muzzleZ = -0.74; muzzleY = 0.01; sightY = 0.084; leftHand.set(0, -0.035, -0.36);
       break;
     }
     case 'ak': {
@@ -90,9 +107,9 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
       B(root, 0.06, 0.06, 0.18, M.dark, 0, -0.03, 0.2); C(root, 0.014, 0.18, M.metal, 0, 0.0, -0.42); C(root, 0.02, 0.06, M.dark, 0, 0.0, -0.52);
       B(root, 0.035, 0.1, 0.045, M.dark, 0, -0.09, -0.05, 0.25);
       parts.mag = group(root, 0, -0.06, 0.12); B(parts.mag, 0.03, 0.11, 0.07, M.dark, 0, -0.04, 0, 0.1);
-      B(root, 0.04, 0.05, 0.08, M.dark, 0, 0.11, -0.05); B(root, 0.036, 0.036, 0.004, M.glass, 0, 0.12, -0.09); add(root, new THREE.TorusGeometry(0.008, 0.0015, 4, 16), M.red, 0, 0.12, -0.092);
+      redDot(0.122, -0.092, -0.012, 0.042, 0.036);
       parts.bolt = group(root, 0.036, 0.02, 0.0); B(parts.bolt, 0.008, 0.015, 0.04, M.metal, 0, 0, 0);
-      muzzleZ = -0.56; muzzleY = 0.0; sightY = 0.12; leftHand.set(0, -0.045, -0.3);
+      muzzleZ = -0.56; muzzleY = 0.0; sightY = 0.122; leftHand.set(0, -0.045, -0.3);
       break;
     }
     case 'mp5': {
@@ -113,9 +130,9 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
       B(root, 0.034, 0.1, 0.045, M.dark, 0, -0.1, 0.03, 0.25);
       parts.mag = group(root, 0, -0.07, -0.12); B(parts.mag, 0.03, 0.16, 0.05, M.dark, 0, -0.07, 0, -0.05);
       B(root, 0.08, 0.012, 0.3, M.accent, 0, 0.065, -0.1);
-      B(root, 0.034, 0.04, 0.07, M.dark, 0, 0.09, -0.08); B(root, 0.03, 0.03, 0.004, M.glass, 0, 0.1, -0.115); add(root, new THREE.SphereGeometry(0.003, 6, 6), M.red, 0, 0.1, -0.11);
+      redDot(0.104, -0.115, -0.045, 0.036, 0.03);
       parts.bolt = group(root, 0.034, 0.04, -0.04); B(parts.bolt, 0.008, 0.02, 0.03, M.metal, 0, 0, 0);
-      muzzleZ = -0.47; muzzleY = 0.03; sightY = 0.1; leftHand.set(0, -0.03, -0.3);
+      muzzleZ = -0.47; muzzleY = 0.03; sightY = 0.104; leftHand.set(0, -0.03, -0.3);
       break;
     }
     case 'pump': {
@@ -137,9 +154,9 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
       B(root, 0.035, 0.1, 0.045, M.dark, 0, -0.09, 0.08, 0.3);
       parts.mag = group(root, 0, -0.08, -0.12); B(parts.mag, 0.045, 0.12, 0.09, M.dark, 0, -0.04, 0, -0.1);
       B(root, 0.072, 0.012, 0.34, M.accent, 0, 0.055, -0.15);
-      B(root, 0.03, 0.045, 0.08, M.dark, 0, 0.08, -0.05); B(root, 0.026, 0.03, 0.004, M.glass, 0, 0.09, -0.09); add(root, new THREE.SphereGeometry(0.0035, 6, 6), M.red, 0, 0.09, -0.085);
+      redDot(0.096, -0.09, -0.01, 0.036, 0.03);
       parts.bolt = group(root, 0.037, 0.02, -0.02); B(parts.bolt, 0.008, 0.02, 0.05, M.metal, 0, 0, 0);
-      muzzleZ = -0.66; muzzleY = 0.02; sightY = 0.09; leftHand.set(0, -0.04, -0.34);
+      muzzleZ = -0.66; muzzleY = 0.02; sightY = 0.096; leftHand.set(0, -0.04, -0.34);
       break;
     }
     case 'bolt': {

@@ -14,6 +14,7 @@ const JUMP_V = 7.4, GRAVITY = 21;
 const SLIDE_BOOST = 3.4, SLIDE_DECEL = 6.2, SLIDE_MAX = 15, SLIDE_MIN_SPEED = 5.0, SLIDE_COOLDOWN = 1.1;
 const STAND_H = 1.8, CROUCH_H = 1.15, EYE_STAND = 1.64, EYE_CROUCH = 1.0, EYE_SLIDE = 0.82;
 export const PLAYER_RADIUS = 0.35;
+const _afEye = new THREE.Vector3(), _afFwd = new THREE.Vector3();
 const _aaEye = new THREE.Vector3(), _aaT = { x: 0, y: 0, z: 0 };
 
 export class Player {
@@ -460,9 +461,21 @@ export class Player {
     if (this.equipCooldown > 0) this.equipCooldown -= dt;
     if (input.pressed('equipment') && this.equipCount > 0 && this.equipCooldown <= 0 && this.switchT <= 0) this.useEquipment();
 
-    // firing
-    const pressed = input.rawPressed('Mouse0');
-    const held = input.rawDown('Mouse0');
+    // simple touch mode: reload by itself
+    const simple = input.touchActive && settings.touch.simple;
+    if (simple && !g.reloading && this.switchT <= 0 && this.meleeT <= 0 && !g.infinite) {
+      const idle = this.time - this.lastFireTime;
+      if (g.mag === 0 || (idle > 2.2 && g.mag < g.def.mag * 0.35 && !this.autoTarget)) { if (g.startReload()) this.tac = false; }
+    }
+    // firing (auto-fire pulls the trigger while an enemy is under the crosshair)
+    let pressed = input.rawPressed('Mouse0');
+    let held = input.rawDown('Mouse0');
+    const auto = simple && settings.touch.autoFire && this.alive ? this.autoFireTarget(dt) : false;
+    if (auto && !held) {
+      if (g.def.mode === 'auto') { pressed = !this._autoPrev; held = true; this._autoPrev = true; }
+      else { pressed = !this._autoPrev; held = pressed; this._autoPrev = !this._autoPrev; }
+    } else if (!auto) this._autoPrev = false;
+    this.game.app?.touchUI?.setAutoFire?.(auto);
     this.fireHeld = held;
     if (this.switchT > 0 || this.meleeT > 0.15) return;
     if ((pressed || held) && this.sprinting) { this.sprinting = false; this.tac = false; this.lastFireTime = this.time; }
@@ -479,6 +492,35 @@ export class Player {
     this.punchVel += (-this.punch * 260 - this.punchVel * 22) * dt;
     this.punch += this.punchVel * dt;
     this.punchYaw *= Math.max(0, 1 - dt * 14);
+  }
+
+  // enemy under the crosshair (forgiving cone, line of sight, within useful range), after a short human-like delay
+  autoFireTarget(dt) {
+    const g = this.gun, game = this.game;
+    if (!g || g.reloading || g.mag === 0) { this.autoT = 0; this.autoTarget = null; return false; }
+    const eye = this.eye(_afEye), fwd = this.forward(_afFwd);
+    const maxR = g.def.cls === 'Sniper' ? 120 : Math.min(90, g.def.range[1] * 1.6 + 10);
+    let hit = null;
+    for (const c of game.enemiesOf(this)) {
+      const top = c.isPlayer ? c.height : (c.crouch > 0.5 ? 1.25 : 1.85);
+      for (const hy of [top - 0.22, top * 0.62]) {
+        const tx = c.pos.x - eye.x, ty = c.pos.y + hy - eye.y, tz = c.pos.z - eye.z;
+        const dist = Math.hypot(tx, ty, tz);
+        if (dist > maxR || dist < 0.5) continue;
+        const along = (tx * fwd.x + ty * fwd.y + tz * fwd.z);
+        if (along <= 0) continue;
+        const off = Math.sqrt(Math.max(0, dist * dist - along * along));
+        const tol = 0.32 + dist * 0.004 + (1 - this.ads) * 0.08;
+        if (off > tol) continue;
+        if (!game.world.col.lineOfSight(eye, { x: c.pos.x, y: c.pos.y + hy, z: c.pos.z })) continue;
+        hit = c; break;
+      }
+      if (hit) break;
+    }
+    if (hit !== this.autoTarget) { this.autoTarget = hit; this.autoT = 0; }
+    if (!hit) return false;
+    this.autoT += dt;
+    return this.autoT > 0.09;
   }
 
   switchTo(slot) {

@@ -327,7 +327,8 @@ export class HUD {
     // scope
     const scoped = this.game.viewmodel.hidden;
     $('scope').style.display = scoped ? 'block' : 'none';
-    // crosshair, minimap
+    // crosshair, minimap (the crosshair fades out while aiming through sights)
+    this.cross.style.opacity = String(Math.max(0, 1 - p.ads * 1.6));
     this.drawCrosshair(game);
     this.drawMinimap(game);
     // score bar

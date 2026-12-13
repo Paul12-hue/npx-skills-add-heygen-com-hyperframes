@@ -414,6 +414,11 @@ export class Game {
     if (this.gfx) {
       const hp = this.player.alive ? this.player.health / this.player.maxHealth : 1;
       this.gfx.setGrade({ hurt: Math.max(0, Math.min(1, (0.55 - hp) / 0.55)) * 0.7 });
+      if (!this._sunSet) {
+        this._sunSet = true;
+        const th = this.world.def.theme;
+        this.gfx.setSun(this.world.sunDir, th.sunColor, th.indoor || th.night ? 0 : th.sunset ? 0.75 : 0.6);
+      }
       this.gfx.render(vmVisible);
       return;
     }

@@ -239,6 +239,7 @@ function buildPuddles(world, group, rnd) {
     mesh.position.set(node.x + (rnd() - 0.5), node.y + 0.012, node.z + (rnd() - 0.5));
     mesh.receiveShadow = true;
     mesh.renderOrder = -1;
+    mesh.userData.reflective = true;
     group.add(mesh);
     made++;
   }
