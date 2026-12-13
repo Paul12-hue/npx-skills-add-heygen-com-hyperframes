@@ -14,6 +14,7 @@ const JUMP_V = 7.4, GRAVITY = 21;
 const SLIDE_BOOST = 3.4, SLIDE_DECEL = 6.2, SLIDE_MAX = 15, SLIDE_MIN_SPEED = 5.0, SLIDE_COOLDOWN = 1.1;
 const STAND_H = 1.8, CROUCH_H = 1.15, EYE_STAND = 1.64, EYE_CROUCH = 1.0, EYE_SLIDE = 0.82;
 export const PLAYER_RADIUS = 0.35;
+const _aaEye = new THREE.Vector3(), _aaT = { x: 0, y: 0, z: 0 };
 
 export class Player {
   constructor(game) {
@@ -147,12 +148,49 @@ export class Player {
     const zoom = this.gun ? 1 + (this.gun.def.zoom - 1) * this.ads : 1;
     const sens = 0.0011 * settings.sensitivity * (1 + (settings.adsSensitivity / zoom - 1) * this.ads);
     const dx = input.dx, dy = input.dy * (settings.invertY ? -1 : 1);
-    this.yaw -= dx * sens;
-    this.pitch -= dy * sens;
+    let k = sens;
+    // touch aim assist: slow down over targets, gently follow them, snap a little when aiming down sights
+    const aa = input.touchActive && settings.touch.aimAssist && this.alive ? this.aimAssistTarget() : null;
+    if (aa) {
+      const inner = 1 - aa.ang / aa.R;
+      k *= 1 - 0.5 * inner;
+      const moving = Math.abs(dx) + Math.abs(dy) > 0.5 || this.hspeed() > 1 || input.rawDown('Mouse0');
+      if (moving) {
+        const step = Math.min(1, dt * (2.2 + this.ads * 3) * inner);
+        this.yaw += aa.dyaw * step; this.pitch += aa.dpitch * step;
+      }
+      if (this.ads > 0.05 && !this._aaSnapped) { this.yaw += aa.dyaw * 0.6; this.pitch += aa.dpitch * 0.6; this._aaSnapped = true; }
+    }
+    if (this.ads <= 0.05) this._aaSnapped = false;
+    this.yaw -= dx * k;
+    this.pitch -= dy * k;
     // pulling down counteracts accumulated recoil
     if (dy > 0 && this.recoilAccum > 0) this.recoilAccum = Math.max(0, this.recoilAccum - dy * sens);
     this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch));
     this.lookDX = dx; this.lookDY = dy;
+  }
+
+  // closest visible enemy near the crosshair (for touch aim assist)
+  aimAssistTarget() {
+    const g = this.game; if (!g || !g.enemiesOf) return null;
+    const eye = this.eye(_aaEye);
+    let best = null;
+    for (const c of g.enemiesOf(this)) {
+      const tx = c.pos.x, ty = c.pos.y + (c.crouch > 0.5 || c.sliding > 0 ? 0.85 : 1.3), tz = c.pos.z;
+      const ddx = tx - eye.x, ddy = ty - eye.y, ddz = tz - eye.z;
+      const hd = Math.hypot(ddx, ddz), dist = Math.hypot(hd, ddy);
+      if (dist > 70 || dist < 0.8) continue;
+      const tyaw = Math.atan2(-ddx, -ddz), tpitch = Math.atan2(ddy, hd);
+      let dyaw = tyaw - this.yaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+      const dpitch = tpitch - this.pitch;
+      const ang = Math.hypot(dyaw, dpitch);
+      const R = Math.atan2(1.1, dist) + 0.05 + this.ads * 0.03;
+      if (ang > R || (best && ang > best.ang)) continue;
+      _aaT.x = tx; _aaT.y = ty; _aaT.z = tz;
+      if (!g.world.col.lineOfSight(eye, _aaT)) continue;
+      best = { dyaw, dpitch, ang, R };
+    }
+    return best;
   }
 
   move(dt) {

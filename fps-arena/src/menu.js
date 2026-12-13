@@ -291,10 +291,25 @@ export class Menu {
         toggle('Damage numbers', () => settings.damageNumbers, (v) => { settings.damageNumbers = v; });
         break;
       case 'video':
-        choice('Graphics quality', [['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH']], () => settings.quality, (v) => { settings.quality = v; });
+        choice('Graphics quality', [['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH'], ['ultra', 'ULTRA']], () => settings.quality, (v) => { settings.quality = v; });
+        toggle('Auto resolution (keeps the frame rate smooth)', () => settings.autoRes, (v) => { settings.autoRes = v; });
         toggle('Show FPS counter', () => settings.showFps, (v) => { settings.showFps = v; });
-        body.appendChild(el('div', 'set-note', 'Quality changes resolution scale and shadows. Map shadows update on the next match.'));
+        body.appendChild(el('div', 'set-note', 'ULTRA: physically based sky lighting, ambient occlusion, bloom, sharp dynamic shadows, film grade and SMAA. HIGH drops ambient occlusion to half resolution, MEDIUM turns post effects off, LOW also disables shadows. Shadow changes apply on the next match.'));
         break;
+      case 'touch': {
+        const t = settings.touch;
+        slider('Look sensitivity', () => t.lookSens, (v) => { t.lookSens = v; }, 0.3, 3, 0.05, (v) => v.toFixed(2));
+        slider('Button size', () => t.buttonScale, (v) => { t.buttonScale = v; }, 0.75, 1.4, 0.05, (v) => `${Math.round(v * 100)}%`);
+        slider('Button opacity', () => t.opacity, (v) => { t.opacity = v; }, 0.3, 1, 0.05, (v) => `${Math.round(v * 100)}%`);
+        toggle('Aim assist', () => t.aimAssist, (v) => { t.aimAssist = v; });
+        toggle('Second fire button (left)', () => t.leftFire, (v) => { t.leftFire = v; });
+        const hb = el('button', 'btn', 'SHOW CONTROLS HELP AGAIN');
+        hb.style.marginTop = '12px'; hb.style.alignSelf = 'flex-start';
+        hb.onclick = () => { t.helpSeen = false; saveSettings(); audio.ui('click'); hb.textContent = 'SHOWN ON NEXT MATCH / RESUME'; };
+        body.appendChild(hb);
+        body.appendChild(el('div', 'set-note', 'Touch controls appear automatically on tablets. Left thumb: move (push fully forward to sprint). Right side: swipe to look.'));
+        break;
+      }
       case 'audio':
         slider('Master volume', () => settings.masterVolume, (v) => { settings.masterVolume = v; }, 0, 1, 0.01, (v) => `${Math.round(v * 100)}%`);
         slider('Effects volume', () => settings.sfxVolume, (v) => { settings.sfxVolume = v; }, 0, 1, 0.01, (v) => `${Math.round(v * 100)}%`);

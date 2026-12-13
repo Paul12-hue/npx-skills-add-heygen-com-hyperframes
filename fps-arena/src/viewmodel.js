@@ -16,7 +16,8 @@ export class ViewModel {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(54, 1, 0.01, 10);
     const pm = new THREE.PMREMGenerator(renderer);
-    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.roomEnv = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = this.roomEnv;
     this.scene.environmentIntensity = 0.55;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1.4);
     this.dir = new THREE.DirectionalLight(0xffffff, 1.6); this.dir.position.set(-1, 2, 1);
@@ -305,7 +306,10 @@ export class ViewModel {
     this.camera.updateProjectionMatrix();
   }
 
-  setLighting(theme) {
+  setLighting(theme, envMap) {
+    // reflections on the gun match the map's sky when available
+    this.scene.environment = envMap || this.roomEnv;
+    this.scene.environmentIntensity = envMap ? (theme.indoor ? 0.45 : theme.night ? 0.7 : 0.8) : 0.55;
     this.hemi.color.setHex(theme.hemi[0]); this.hemi.groundColor.setHex(theme.hemi[1]);
     this.hemi.intensity = theme.hemiI * 1.1;
     this.dir.color.setHex(theme.sunColor); this.dir.intensity = Math.min(2.2, theme.sunI * 0.7);

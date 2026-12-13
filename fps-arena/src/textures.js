@@ -7,7 +7,7 @@ const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647
 function canvas(size = 256) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
-  return [c, c.getContext('2d')];
+  return [c, c.getContext('2d', { willReadFrequently: true })];
 }
 
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
@@ -171,19 +171,120 @@ const PAINTERS = {
   },
 };
 
-const texCache = new Map();
-export function makeTexture(pattern, color, opts = {}) {
-  const key = pattern + color + JSON.stringify(opts);
-  if (texCache.has(key)) return texCache.get(key);
+// Texture quality: resolution of generated surfaces and anisotropic filtering (set from the renderer)
+let TEX_RES = 512, MAX_ANISO = 8, DETAIL_MAPS = true;
+export function setTextureQuality(quality, maxAniso) {
+  const res = quality === 'low' || quality === 'medium' ? 256 : 512, det = quality !== 'low';
+  if (res !== TEX_RES || det !== DETAIL_MAPS) matCache.clear();
+  TEX_RES = res; DETAIL_MAPS = det;
+  MAX_ANISO = Math.max(1, Math.min(16, maxAniso || 8));
+}
+
+// relief strength of the derived normal map per pattern (0 = flat)
+const RELIEF = {
+  concrete: 2.2, asphalt: 2.6, brick: 6, planks: 3.5, crate: 3.5, corrugated: 7, tiles: 3.5, panel: 3.5, grate: 7,
+  windows: 2.5, stripes: 0.6, sand: 2.4, grass: 3, sandbag: 5, fence: 3.5, rack: 2.5, server: 2.5, helipad: 1.2,
+  billboard: 0, camo: 0.6, noise: 1.6,
+};
+
+// paint a pattern at TEX_RES (painters are written for a 256 base canvas), plus fine grain and weathering
+function paintCanvas(pattern, color, opts) {
+  const base = opts.size || 256;
+  const res = Math.min(1024, Math.round(base * TEX_RES / 256));
   seed = 1000 + (color % 9973);
-  const [c, g] = canvas(opts.size || 256);
-  (PAINTERS[pattern] || PAINTERS.noise)(g, c.width, color, opts);
+  const [c, g] = canvas(res);
+  g.save(); g.scale(res / base, res / base);
+  (PAINTERS[pattern] || PAINTERS.noise)(g, base, color, opts);
+  g.restore();
+  if (pattern !== 'billboard' && pattern !== 'server') {
+    // large soft weathering blotches (dirt, sun bleaching)
+    for (let i = 0; i < 18; i++) {
+      const x = rnd() * res, y = rnd() * res, r = res * (0.05 + rnd() * 0.16);
+      const grd = g.createRadialGradient(x, y, 0, x, y, r);
+      const dark = rnd() < 0.65;
+      grd.addColorStop(0, dark ? 'rgba(30,24,18,0.055)' : 'rgba(255,250,240,0.04)');
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grd;
+      for (const ox of [-res, 0, res]) for (const oy of [-res, 0, res]) { g.save(); g.translate(ox, oy); g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); }
+    }
+    // per-pixel grain
+    const img = g.getImageData(0, 0, res, res), d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const n = 1 + (rnd() - 0.5) * 0.07;
+      d[i] = Math.min(255, d[i] * n); d[i + 1] = Math.min(255, d[i + 1] * n); d[i + 2] = Math.min(255, d[i + 2] * n);
+    }
+    g.putImageData(img, 0, 0);
+  }
+  return c;
+}
+
+// derive a tangent-space normal map and a roughness map from the painted luminance
+function deriveMaps(c, strength, roughBase) {
+  const res = c.width;
+  const src = c.getContext('2d').getImageData(0, 0, res, res).data;
+  const N = res * res;
+  let L = new Float32Array(N);
+  for (let i = 0; i < N; i++) L[i] = (src[i * 4] * 0.299 + src[i * 4 + 1] * 0.587 + src[i * 4 + 2] * 0.114) / 255;
+  // soften the height field a little so grain does not become noise
+  const H = new Float32Array(N);
+  for (let y = 0; y < res; y++) for (let x = 0; x < res; x++) {
+    let a = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) a += L[((y + dy + res) % res) * res + ((x + dx + res) % res)];
+    H[y * res + x] = a / 9;
+  }
+  let mean = 0; for (let i = 0; i < N; i++) mean += H[i]; mean /= N;
+  const nc = document.createElement('canvas'); nc.width = nc.height = res;
+  const rc = document.createElement('canvas'); rc.width = rc.height = res;
+  const nImg = nc.getContext('2d').createImageData(res, res), rImg = rc.getContext('2d').createImageData(res, res);
+  const nd = nImg.data, rd = rImg.data;
+  const k = strength * res / 256;
+  for (let y = 0; y < res; y++) for (let x = 0; x < res; x++) {
+    const i = y * res + x;
+    const l = H[y * res + (x + res - 1) % res], r = H[y * res + (x + 1) % res];
+    const u = H[((y + res - 1) % res) * res + x], dn = H[((y + 1) % res) * res + x];
+    let nx = -(r - l) * k, ny = -(u - dn) * k, nz = 1;
+    const il = 1 / Math.hypot(nx, ny, nz);
+    nd[i * 4] = (nx * il * 0.5 + 0.5) * 255; nd[i * 4 + 1] = (ny * il * 0.5 + 0.5) * 255; nd[i * 4 + 2] = (nz * il * 0.5 + 0.5) * 255; nd[i * 4 + 3] = 255;
+    // darker (dirtier / recessed) areas are rougher, bright worn areas a bit smoother
+    const rough = Math.max(0.04, Math.min(1, roughBase + (mean - L[i]) * 0.55));
+    rd[i * 4] = rd[i * 4 + 1] = rd[i * 4 + 2] = rough * 255; rd[i * 4 + 3] = 255;
+  }
+  nc.getContext('2d').putImageData(nImg, 0, 0); rc.getContext('2d').putImageData(rImg, 0, 0);
+  return [nc, rc];
+}
+
+function toTexture(c, srgb) {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.anisotropy = MAX_ANISO;
+  return t;
+}
+
+const texCache = new Map();
+export function makeTexture(pattern, color, opts = {}) {
+  const key = pattern + color + JSON.stringify(opts) + TEX_RES;
+  if (texCache.has(key)) return texCache.get(key);
+  const t = toTexture(paintCanvas(pattern, color, opts), true);
   texCache.set(key, t);
   return t;
+}
+
+// colour + normal + roughness maps for a world surface
+const surfCache = new Map();
+export function makeSurface(pattern, color, opts = {}, roughness = 0.8) {
+  const key = pattern + color + JSON.stringify(opts) + TEX_RES + DETAIL_MAPS + roughness;
+  if (surfCache.has(key)) return surfCache.get(key);
+  const c = paintCanvas(pattern, color, opts);
+  const out = { map: toTexture(c, true) };
+  const relief = RELIEF[pattern] ?? 1.5;
+  if (DETAIL_MAPS) {
+    const [nc, rc] = deriveMaps(c, relief, roughness);
+    if (relief > 0) out.normalMap = toTexture(nc, false);
+    out.roughnessMap = toTexture(rc, false);
+  }
+  surfCache.set(key, out);
+  return out;
 }
 
 // key: [pattern, color, tile (m), roughness, metalness, extra]
@@ -220,6 +321,7 @@ const DEFS = {
 };
 
 const matCache = new Map();
+export function clearMaterialCache() { matCache.clear(); }
 export function getMaterial(key, quality = 'high') {
   if (matCache.has(key)) return matCache.get(key);
   const d = DEFS[key] || DEFS.concrete;
@@ -228,8 +330,11 @@ export function getMaterial(key, quality = 'high') {
   else if (d[0] === 'glass') m = new THREE.MeshStandardMaterial({ color: d[1], transparent: true, opacity: 0.28, roughness: 0.1, metalness: 0.2, depthWrite: false });
   else {
     const extra = d[5] || {};
-    const map = makeTexture(d[0], d[1], extra);
-    m = new THREE.MeshStandardMaterial({ map, roughness: d[3], metalness: d[4], vertexColors: true });
+    const surf = makeSurface(d[0], d[1], extra, d[3]);
+    const map = surf.map;
+    m = new THREE.MeshStandardMaterial({ map, roughness: surf.roughnessMap ? 1 : d[3], metalness: d[4], vertexColors: true });
+    if (surf.normalMap) { m.normalMap = surf.normalMap; m.normalScale.set(1, 1); }
+    if (surf.roughnessMap) m.roughnessMap = surf.roughnessMap;
     if (extra.emissive) { m.emissive = new THREE.Color(0xffffff); m.emissiveMap = map; m.emissiveIntensity = extra.emissive; }
   }
   m.userData.tile = d[2] || 1;

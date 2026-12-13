@@ -449,7 +449,7 @@ function rooftops() {
   const m = new MapBuilder('rooftops');
   m.bounds = { minX: -40, maxX: 40, minZ: -34, maxZ: 34 };
   m.killY = 4;
-  m.theme = { sky: [0x23305e, 0xff9a62], fog: [80, 260], sun: [-0.8, 0.35, 0.2], sunColor: 0xffb27a, sunI: 2.6, hemi: [0xffc8a8, 0x3a3048], hemiI: 1.15, ambient: 'high', sunset: true };
+  m.theme = { sky: [0x23305e, 0xff9a62], fog: [80, 260], sun: [-0.85, 0.2, 0.25], sunColor: 0xffb27a, sunI: 2.6, hemi: [0xffc8a8, 0x3a3048], hemiI: 1.15, ambient: 'high', sunset: true };
   // street far below (visual)
   m.deco(-200, -0.1, -200, 200, 0, 200, 'asphalt');
   const roof = (x0, z0, x1, z1, y, mat = 'roof', wall = 'facade') => {

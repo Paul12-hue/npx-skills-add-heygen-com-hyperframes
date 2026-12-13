@@ -11,6 +11,8 @@ import { Menu } from './menu.js';
 import { ViewModel } from './viewmodel.js';
 import { MAP_LIST } from './maps.js';
 import { MODES } from './config.js';
+import { Graphics } from './gfx.js';
+import { setTextureQuality } from './textures.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -23,6 +25,11 @@ class App {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.gfx = new Graphics(this.renderer);
+    this.gfx.onDowngrade = (q) => {
+      settings.quality = q; this.applySettings();
+      if (this.hud) this.hud.message('GRAPHICS LOWERED TO ' + q.toUpperCase() + ' FOR A SMOOTH FRAME RATE', 'info');
+    };
     this.applySettings();
     this.viewmodel = new ViewModel(this.renderer);
     this.hud = new HUD();
@@ -37,9 +44,9 @@ class App {
     this.softLock = false;
     this.touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0);
     this.touchUI = new TouchControls(this);
-    if (this.touch && !settings.touchDefaults) {
-      // tablets: lighter default graphics, auto-saved once
-      settings.touchDefaults = true; settings.quality = 'medium'; saveSettings(); this.applySettings();
+    if (!settings.gfxV2) {
+      // graphics overhaul: desktops start on ULTRA, tablets on HIGH (same lighting, lighter AO/AA); auto resolution keeps it smooth
+      settings.gfxV2 = true; settings.quality = this.touch ? 'high' : 'ultra'; settings.autoRes = true; saveSettings(); this.applySettings();
     }
     if (this.touch) { document.body.classList.add('touch'); $('click-to-play').textContent = 'TAP TO PLAY'; }
     this.resize();
@@ -61,17 +68,16 @@ class App {
   }
 
   applySettings() {
-    const pr = Math.min(window.devicePixelRatio || 1, 2);
-    const scale = settings.quality === 'low' ? 0.6 : settings.quality === 'medium' ? 0.85 : 1;
-    this.renderer.setPixelRatio(pr * scale);
-    this.renderer.shadowMap.enabled = settings.quality !== 'low';
+    setTextureQuality(settings.quality, this.renderer.capabilities.getMaxAnisotropy());
+    this.gfx.configure();
     audio.applyVolumes();
+    if (this.touchUI) this.touchUI.applySettings();
     this.resize();
   }
 
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
-    this.renderer.setSize(w, h, false);
+    this.gfx.applyPixelRatio();
     if (this.menuCam) { this.menuCam.aspect = w / h; this.menuCam.updateProjectionMatrix(); }
     if (this.game) this.game.resize(w, h);
   }
@@ -80,9 +86,12 @@ class App {
     if (this.menuWorld && this.menuWorld.mapId === id) return;
     if (this.menuWorld) { this.menuScene.remove(this.menuWorld.group); this.menuWorld.dispose(); }
     this.menuWorld = new World(id, settings.quality, false);
+    this.menuWorld.initEnvironment(this.renderer);
     this.menuScene.add(this.menuWorld.group);
     this.menuScene.fog = this.menuWorld.fog;
     this.menuScene.background = this.menuWorld.background;
+    this.menuScene.environment = this.menuWorld.envMap || null;
+    this.menuScene.environmentIntensity = this.menuWorld.envIntensity || 1;
   }
 
   // ---------------------------------------------------------------- match lifecycle
@@ -90,13 +99,15 @@ class App {
     $('loading').classList.add('show');
     $('end-screen').classList.remove('show');
     setTimeout(() => {
-      if (this.game) { this.game.dispose(); this.game = null; }
+      if (this.game) { this.gfx.detach(); this.game.dispose(); this.game = null; }
       const p = settings.play;
       const mode = MODES[p.mode];
       const limit = mode.limits.includes(p.limit) ? p.limit : mode.defLimit;
       saveSettings();
       if (this.menuWorld) { this.menuScene.remove(this.menuWorld.group); this.menuWorld.dispose(); this.menuWorld = null; }
       this.game = new Game(this.renderer, this.viewmodel, this.hud, { mode: p.mode, difficulty: p.difficulty, bots: p.bots, map: p.map, limit });
+      this.game.gfx = this.gfx;
+      this.gfx.attach(this.game.scene, this.game.camera, this.viewmodel);
       this.game.resize(window.innerWidth, window.innerHeight);
       this.state = 'game';
       this.menu.hide();
@@ -107,7 +118,7 @@ class App {
   }
 
   quitToMenu() {
-    if (this.game) { this.game.dispose(); this.game = null; }
+    if (this.game) { this.gfx.detach(); this.game.dispose(); this.game = null; }
     this.state = 'menu';
     this.softLock = false;
     this.touchUI.setVisible(false);
@@ -182,6 +193,7 @@ class App {
     let dt = (t - this.last) / 1000;
     this.last = t;
     if (!(dt > 0)) dt = 0.016;
+    if (this.state === 'game' && this.game) this.gfx.autoResolution(Math.min(dt, 0.25));
     dt = Math.min(dt, 0.05);
     input.locked = this.isLocked();
     const playing = this.state === 'game' && this.game && this.game.state !== 'ended';

@@ -4,6 +4,20 @@ import { CollisionWorld } from './collision.js';
 import { NavGrid } from './nav.js';
 import { buildMap } from './maps.js';
 import { getMaterial, materialTile, materialOffset } from './textures.js';
+import { Sky } from 'three/examples/jsm/objects/Sky.js';
+
+// Preetham sky with an exposure uniform so its radiance can be normalised to the scene lighting
+function makeSky() {
+  const sky = new Sky();
+  const m = sky.material;
+  m.uniforms.skyScale = { value: 1 };
+  m.fragmentShader = m.fragmentShader
+    .replace('uniform float time;', 'uniform float time;\n\t\tuniform float skyScale;')
+    .replace('gl_FragColor = vec4( texColor, 1.0 );', 'gl_FragColor = vec4( texColor * skyScale, 1.0 );');
+  return sky;
+}
+
+const _u = new THREE.Vector3(), _w = new THREE.Vector3(), _c = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 
 export class World {
   constructor(mapId, quality = 'high', withNav = true) {
@@ -69,7 +83,9 @@ export class World {
             // vertical faces: anchor V at box bottom so patterns line up with edges
             if (nrm[1] === 0) w = c[1] - y0 + (y0 % tile);
             uv[v * 2] = u / tile + off; uv[v * 2 + 1] = w / tile + off;
-            const shadeF = nrm[1] === 1 ? 1 : nrm[1] === -1 ? 0.7 : 0.94;
+            let shadeF = nrm[1] === 1 ? 1 : nrm[1] === -1 ? 0.7 : 0.97;
+            // grime / contact darkening toward the bottom of walls
+            if (nrm[1] === 0 && c[1] === y0 && y1 - y0 > 0.25) shadeF *= 0.8;
             colr[v * 3] = colr[v * 3 + 1] = colr[v * 3 + 2] = tint * shadeF;
             v++;
           }
@@ -98,24 +114,45 @@ export class World {
     const top = new THREE.Color(th.sky[0]), hor = new THREE.Color(th.sky[1]);
     const sunDir = new THREE.Vector3(...th.sun).normalize();
     this.sunDir = sunDir;
-    const geo = new THREE.SphereGeometry(600, 32, 16);
-    const mat = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: top }, hor: { value: hor }, sun: { value: sunDir }, sunCol: { value: new THREE.Color(th.sunColor) }, night: { value: th.night ? 1 : 0 } },
-      vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }',
-      fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sun; uniform vec3 sunCol; uniform float night; varying vec3 vP;
-        void main(){ float h = max(vP.y, 0.0); vec3 c = mix(hor, top, pow(h, 0.55));
-          if (vP.y < 0.0) c = hor * (1.0 + vP.y * 0.6);
-          float s = max(dot(vP, sun), 0.0);
-          c += sunCol * (pow(s, 600.0) * (1.0 - night) * 2.0 + pow(s, 8.0) * 0.25 + pow(s, 64.0) * 0.4 * night);
-          gl_FragColor = vec4(c, 1.0); }`,
-    });
-    const sky = new THREE.Mesh(geo, mat);
-    sky.frustumCulled = false;
-    sky.renderOrder = -1;
-    this.sky = sky;
-    this.group.add(sky);
-    this.disposables.push(geo, mat);
+    this.physicalSky = !th.night && this.quality !== 'low';
+    if (this.physicalSky) {
+      // physically based atmosphere (Preetham) with animated clouds
+      const sky = makeSky();
+      sky.scale.setScalar(1500);
+      const u = sky.material.uniforms;
+      u.turbidity.value = th.turbidity ?? (th.sunset ? 6 : 2.6);
+      u.rayleigh.value = th.rayleigh ?? (th.sunset ? 2.2 : 1.4);
+      u.mieCoefficient.value = th.sunset ? 0.006 : 0.004;
+      u.mieDirectionalG.value = 0.82;
+      u.sunPosition.value.copy(sunDir);
+      u.cloudCoverage.value = th.clouds ?? 0.38;
+      u.cloudDensity.value = 0.55;
+      u.cloudElevation.value = 0.55;
+      sky.frustumCulled = false;
+      sky.renderOrder = -1;
+      this.sky = sky;
+      this.group.add(sky);
+      this.disposables.push(sky.geometry, sky.material);
+    } else {
+      const geo = new THREE.SphereGeometry(600, 32, 16);
+      const mat = new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite: false, fog: false,
+        uniforms: { top: { value: top }, hor: { value: hor }, sun: { value: sunDir }, sunCol: { value: new THREE.Color(th.sunColor) }, night: { value: th.night ? 1 : 0 } },
+        vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }',
+        fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sun; uniform vec3 sunCol; uniform float night; varying vec3 vP;
+          void main(){ float h = max(vP.y, 0.0); vec3 c = mix(hor, top, pow(h, 0.55));
+            if (vP.y < 0.0) c = hor * (1.0 + vP.y * 0.6);
+            float s = max(dot(vP, sun), 0.0);
+            c += sunCol * (pow(s, 600.0) * (1.0 - night) * 2.0 + pow(s, 8.0) * 0.25 + pow(s, 64.0) * 0.4 * night);
+            gl_FragColor = vec4(c, 1.0); }`,
+      });
+      const sky = new THREE.Mesh(geo, mat);
+      sky.frustumCulled = false;
+      sky.renderOrder = -1;
+      this.sky = sky;
+      this.group.add(sky);
+      this.disposables.push(geo, mat);
+    }
     if (th.stars) {
       const n = 1500, p = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) {
@@ -127,26 +164,116 @@ export class World {
       const stars = new THREE.Points(sg, sm); stars.frustumCulled = false;
       this.group.add(stars); this.disposables.push(sg, sm);
     }
-    this.fog = new THREE.Fog(hor, th.fog[0], th.fog[1]);
+    // exponential fog reads more like real atmosphere than a linear ramp; colour refined in initEnvironment
+    this.fog = this.quality === 'low' ? new THREE.Fog(hor, th.fog[0], th.fog[1]) : new THREE.FogExp2(hor, 1.45 / th.fog[1]);
     this.background = hor;
+  }
+
+  // Needs the renderer: image based lighting from the sky and a fog colour matched to the horizon.
+  initEnvironment(renderer) {
+    if (this.envMap || this.quality === 'low') return;
+    const th = this.def.theme;
+    const envScene = new THREE.Scene();
+    let skyCopy;
+    if (this.physicalSky) {
+      skyCopy = makeSky();
+      for (const k of Object.keys(this.sky.material.uniforms)) skyCopy.material.uniforms[k].value = this.sky.material.uniforms[k].value;
+      skyCopy.material.uniforms.skyScale.value = 1;
+      skyCopy.material.uniforms.sunPosition.value = this.sunDir.clone();
+      skyCopy.material.uniforms.showSunDisc.value = 0;
+      skyCopy.scale.setScalar(50);
+    } else {
+      skyCopy = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), this.sky.material);
+    }
+    envScene.add(skyCopy);
+    // ground bounce below the horizon
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(th.hemi[1]).multiplyScalar(th.night ? 0.15 : 0.55) }));
+    ground.position.y = -2;
+    envScene.add(ground);
+    // measure the average sky radiance around the horizon, normalise the sky to the scene's light level
+    if (this.physicalSky) {
+      try {
+        const rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.FloatType });
+        const cam = new THREE.PerspectiveCamera(60, 1, 0.1, 200);
+        const buf = new Float32Array(16 * 16 * 4);
+        const acc = new THREE.Vector3(); let n = 0;
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          cam.position.set(0, 0, 0); cam.lookAt(Math.cos(a), 0.05, Math.sin(a)); cam.updateMatrixWorld();
+          renderer.setRenderTarget(rt); renderer.render(envScene, cam);
+          renderer.readRenderTargetPixels(rt, 0, 0, 16, 16, buf);
+          for (let y = 6; y < 11; y++) for (let x = 0; x < 16; x++) { const o = (y * 16 + x) * 4; if (isFinite(buf[o])) { acc.x += buf[o]; acc.y += buf[o + 1]; acc.z += buf[o + 2]; n++; } }
+        }
+        renderer.setRenderTarget(null);
+        rt.dispose();
+        if (n) {
+          acc.multiplyScalar(1 / n);
+          const lum = acc.x * 0.2126 + acc.y * 0.7152 + acc.z * 0.0722;
+          const target = th.sunset ? 0.55 : 0.8;
+          const k = lum > 1e-5 ? target / lum : 1;
+          this.sky.material.uniforms.skyScale.value = k;
+          skyCopy.material.uniforms.skyScale.value = k;
+          this.fog.color.setRGB(acc.x * k, acc.y * k, acc.z * k, THREE.LinearSRGBColorSpace);
+          this.background = this.fog.color;
+        }
+      } catch (e) { /* keep theme fog colour */ }
+    }
+    const pm = new THREE.PMREMGenerator(renderer);
+    this.envMap = pm.fromScene(envScene, 0.03, 0.1, 200).texture;
+    pm.dispose();
+    this.envIntensity = th.night ? 0.6 : th.indoor ? 0.5 : 0.85;
+    skyCopy.geometry.dispose();
+    if (this.physicalSky) skyCopy.material.dispose();
+    ground.geometry.dispose(); ground.material.dispose();
+  }
+
+  update(dt, focus) {
+    if (this.physicalSky) this.sky.material.uniforms.time.value += dt;
+    if (focus && this.followShadow) this.updateShadow(focus);
+  }
+
+  // keep a tight, texel-snapped shadow frustum around the viewer for crisp shadows
+  updateShadow(p) {
+    const s = this.sun, d = this.sunDir, E = this.shadowExt;
+    const tex = (2 * E) / this.shadowSize;
+    const u = _u.crossVectors(d, _up).normalize(), v = _w.crossVectors(u, d).normalize();
+    const pu = Math.round((p.x * u.x + p.y * u.y + p.z * u.z) / tex) * tex;
+    const pv = Math.round((p.x * v.x + p.y * v.y + p.z * v.z) / tex) * tex;
+    const pd = p.x * d.x + p.y * d.y + p.z * d.z;
+    const c = _c.set(0, 0, 0).addScaledVector(u, pu).addScaledVector(v, pv).addScaledVector(d, pd);
+    s.target.position.copy(c);
+    s.position.copy(c).addScaledVector(d, 150);
+    s.target.updateMatrixWorld();
   }
 
   buildLights() {
     const th = this.def.theme, b = this.def.bounds;
-    const hemi = new THREE.HemisphereLight(th.hemi[0], th.hemi[1], th.hemiI);
+    const ibl = this.quality !== 'low';
+    // with image based lighting the hemisphere light only adds a little coloured fill
+    const hemi = new THREE.HemisphereLight(th.hemi[0], th.hemi[1], th.hemiI * (ibl ? (th.indoor ? 0.95 : 0.42) : 1));
     this.group.add(hemi);
-    const sun = new THREE.DirectionalLight(th.sunColor, th.sunI);
+    const sun = new THREE.DirectionalLight(th.sunColor, th.sunI * (ibl && !th.night ? 1.12 : 1));
     const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
     const ext = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + 4;
     sun.position.set(cx + this.sunDir.x * 80, this.sunDir.y * 80 + 10, cz + this.sunDir.z * 80);
     sun.target.position.set(cx, 0, cz);
+    this.followShadow = false;
     if (this.quality !== 'low') {
       sun.castShadow = true;
-      const sz = this.quality === 'high' ? 4096 : 2048;
-      sun.shadow.mapSize.set(sz, sz);
       const c = sun.shadow.camera;
-      c.left = -ext; c.right = ext; c.top = ext; c.bottom = -ext; c.near = 1; c.far = 220;
-      sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+      if (this.quality === 'ultra' || this.quality === 'high') {
+        this.followShadow = true;
+        this.shadowExt = this.quality === 'ultra' ? 42 : 36;
+        this.shadowSize = this.quality === 'ultra' ? 4096 : 2048;
+        c.left = -this.shadowExt; c.right = this.shadowExt; c.top = this.shadowExt; c.bottom = -this.shadowExt; c.near = 1; c.far = 320;
+        sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.025;
+      } else {
+        this.shadowSize = 2048;
+        c.left = -ext; c.right = ext; c.top = ext; c.bottom = -ext; c.near = 1; c.far = 220;
+        sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+      }
+      sun.shadow.mapSize.set(this.shadowSize, this.shadowSize);
+      sun.shadow.radius = 2.5;
     }
     this.group.add(sun, sun.target);
     this.sun = sun;
@@ -196,6 +323,7 @@ export class World {
   }
 
   dispose() {
+    if (this.envMap) this.envMap.dispose();
     for (const d of this.disposables) d.dispose();
     this.group.clear();
   }

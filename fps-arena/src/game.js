@@ -30,11 +30,14 @@ export class Game {
     this.scene = new THREE.Scene();
     this.world = new World(opts.map, settings.quality);
     this.scene.add(this.world.group);
+    this.world.initEnvironment(renderer);
     this.scene.fog = this.world.fog;
     this.scene.background = this.world.background;
+    this.scene.environment = this.world.envMap || null;
+    this.scene.environmentIntensity = this.world.envIntensity || 1;
     this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 900);
     this.effects = new Effects(this.scene);
-    viewmodel.setLighting(this.world.def.theme);
+    viewmodel.setLighting(this.world.def.theme, this.world.envMap);
     this.grenades = [];
     this.respawns = [];
     this.killStreakTimes = [];
@@ -381,6 +384,7 @@ export class Game {
     if (this.state !== 'ended') this.mode.update(dt);
     this.effects.update(dt);
     p.applyCamera(this.camera, dt);
+    this.world.update(dt, this.camera.position);
     this.viewmodel.update(dt, p, this.camera.aspect);
     audio.setListener(this.camera.position, p.forward(this._v));
     this.hud.update(dt, this);
@@ -389,9 +393,16 @@ export class Game {
   render() {
     const r = this.renderer;
     this.effects.setScale(r.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
+    const vmVisible = this.player.alive && this.state !== 'ended' && !this.viewmodel.hidden;
+    if (this.gfx) {
+      const hp = this.player.alive ? this.player.health / this.player.maxHealth : 1;
+      this.gfx.setGrade({ hurt: Math.max(0, Math.min(1, (0.55 - hp) / 0.55)) * 0.7 });
+      this.gfx.render(vmVisible);
+      return;
+    }
     r.autoClear = true;
     r.render(this.scene, this.camera);
-    if (this.player.alive && this.state !== 'ended' && !this.viewmodel.hidden) {
+    if (vmVisible) {
       r.autoClear = false;
       r.clearDepth();
       r.render(this.viewmodel.scene, this.viewmodel.camera);

@@ -1,16 +1,21 @@
 // Procedural weapon and character models (stylised, built from primitives).
 import * as THREE from 'three';
 import { SKINS, WEAPONS } from './config.js';
-import { makeTexture } from './textures.js';
+import { makeTexture, makeSurface } from './textures.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const boxGeoCache = new Map();
 function boxGeo(w, h, d) {
   const k = `${w}|${h}|${d}`;
-  if (!boxGeoCache.has(k)) boxGeoCache.set(k, new THREE.BoxGeometry(w, h, d));
+  if (!boxGeoCache.has(k)) {
+    // bevelled edges catch highlights like machined / moulded parts
+    const r = Math.min(w, h, d) * 0.22;
+    boxGeoCache.set(k, r > 0.0015 ? new RoundedBoxGeometry(w, h, d, 2, r) : new THREE.BoxGeometry(w, h, d));
+  }
   return boxGeoCache.get(k);
 }
 const cylGeoCache = new Map();
-function cylGeo(r, len, seg = 10) {
+function cylGeo(r, len, seg = 20) {
   const k = `${r}|${len}|${seg}`;
   if (!cylGeoCache.has(k)) { const g = new THREE.CylinderGeometry(r, r, len, seg); g.rotateX(Math.PI / 2); cylGeoCache.set(k, g); }
   return cylGeoCache.get(k);
@@ -19,10 +24,12 @@ function cylGeo(r, len, seg = 10) {
 function weaponMaterials(def, skinId) {
   const skin = SKINS[skinId] || SKINS.default;
   const baseColor = skin.color ?? def.color;
-  const body = new THREE.MeshStandardMaterial({ color: baseColor, roughness: skin.rough, metalness: skin.metal });
+  const grain = makeSurface('noise', 0x808080, { amount: 0.1 }, 0.5);
+  const body = new THREE.MeshStandardMaterial({ color: baseColor, roughness: skin.rough, metalness: skin.metal, normalMap: grain.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) });
   if (skin.pattern === 'camo') { body.map = makeTexture('camo', baseColor, { size: 128 }); body.color.setHex(0xffffff); }
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.5, metalness: 0.6 });
-  const metal = new THREE.MeshStandardMaterial({ color: 0x3a3e44, roughness: 0.3, metalness: 0.9 });
+  // polymer / anodised parts: slightly lighter than pure black so form reads under IBL
+  const dark = new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.48, metalness: 0.45, normalMap: grain.normalMap, normalScale: new THREE.Vector2(0.5, 0.5) });
+  const metal = new THREE.MeshStandardMaterial({ color: 0x5a5e66, roughness: 0.28, metalness: 0.95 });
   const accent = new THREE.MeshStandardMaterial({ color: skin.accent ?? 0x2a2d32, roughness: 0.4, metalness: 0.5 });
   if (skin.emissive) { accent.emissive = new THREE.Color(skin.accent); accent.emissiveIntensity = 1.6; }
   const wood = new THREE.MeshStandardMaterial({ color: skin.color ? baseColor : 0x8a4f26, roughness: 0.6, metalness: 0.05 });
@@ -185,8 +192,9 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
 
   let arms = null;
   if (withArms) {
-    const sleeve = new THREE.MeshStandardMaterial({ color: armColor, roughness: 0.8 });
-    const glove = new THREE.MeshStandardMaterial({ color: 0x1b1d21, roughness: 0.7 });
+    const fab = makeSurface('camo', 0x4a4f45, { size: 256, cols: [0x3b4036, 0x5a5a48, 0x2f342b, 0x4d5446] }, 0.95);
+    const sleeve = new THREE.MeshStandardMaterial({ map: fab.map, normalMap: fab.normalMap, roughness: 0.95, color: new THREE.Color(armColor).lerp(new THREE.Color(0xffffff), 0.6) });
+    const glove = new THREE.MeshStandardMaterial({ color: 0x26282c, roughness: 0.75, normalMap: fab.normalMap, normalScale: new THREE.Vector2(0.6, 0.6) });
     const pistol = def.cls === 'Pistol';
     // right arm: hand on grip, forearm going back/right/down
     const right = group(root, 0, -0.07, pistol ? 0.04 : 0.07);
@@ -213,17 +221,44 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
 const charMatCache = new Map();
 function charMats(teamColor) {
   if (charMatCache.has(teamColor)) return charMatCache.get(teamColor);
+  const tc = new THREE.Color(teamColor);
+  const fabric = makeSurface('camo', 0x4a4f45, { size: 256, cols: [0x3b4036, 0x5a5a48, 0x2f342b, 0x4d5446] }, 0.95);
+  const vestTex = makeSurface('noise', 0x3a3d36, { amount: 0.12 }, 0.85);
   const m = {
-    suit: new THREE.MeshStandardMaterial({ color: 0x2c3038, roughness: 0.8 }),
-    team: new THREE.MeshStandardMaterial({ color: teamColor, roughness: 0.55, metalness: 0.1 }),
-    skin: new THREE.MeshStandardMaterial({ color: 0xe0b393, roughness: 0.7 }),
-    dark: new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.6 }),
-    visor: new THREE.MeshStandardMaterial({ color: 0x111111, emissive: teamColor, emissiveIntensity: 1.3, roughness: 0.2 }),
-    boots: new THREE.MeshStandardMaterial({ color: 0x1f2126, roughness: 0.9 }),
+    suit: new THREE.MeshStandardMaterial({ map: fabric.map, normalMap: fabric.normalMap, roughnessMap: fabric.roughnessMap, roughness: 1, color: 0xffffff }),
+    vest: new THREE.MeshStandardMaterial({ map: vestTex.map, normalMap: vestTex.normalMap, roughness: 0.9, color: 0xd8d8d0 }),
+    team: new THREE.MeshStandardMaterial({ color: tc.clone().multiplyScalar(0.85), roughness: 0.6, metalness: 0.05 }),
+    teamBright: new THREE.MeshStandardMaterial({ color: teamColor, roughness: 0.4, emissive: teamColor, emissiveIntensity: 0.35 }),
+    skin: new THREE.MeshStandardMaterial({ color: 0xc99572, roughness: 0.62 }),
+    dark: new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.7 }),
+    helmet: new THREE.MeshStandardMaterial({ color: tc.clone().lerp(new THREE.Color(0x3c4136), 0.55), roughness: 0.75, metalness: 0.05 }),
+    visor: new THREE.MeshStandardMaterial({ color: 0x0c0d10, roughness: 0.08, metalness: 0.6, emissive: teamColor, emissiveIntensity: 0.25 }),
+    boots: new THREE.MeshStandardMaterial({ color: 0x2a241e, roughness: 0.85 }),
+    glove: new THREE.MeshStandardMaterial({ color: 0x23252a, roughness: 0.8 }),
   };
   charMatCache.set(teamColor, m);
   return m;
 }
+
+const rbCache = new Map();
+function rbox(w, h, d, r = 0.02) {
+  const k = `${w}|${h}|${d}|${r}`;
+  if (!rbCache.has(k)) rbCache.set(k, new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2, h / 2, d / 2) * 0.999));
+  return rbCache.get(k);
+}
+const capCache = new Map();
+function capsule(r, len) {
+  const k = `${r}|${len}`;
+  if (!capCache.has(k)) capCache.set(k, new THREE.CapsuleGeometry(r, Math.max(0.001, len), 4, 10));
+  return capCache.get(k);
+}
+const sphCache = new Map();
+function sphere(r, part = 1) {
+  const k = `${r}|${part}`;
+  if (!sphCache.has(k)) sphCache.set(k, new THREE.SphereGeometry(r, 16, 12, 0, Math.PI * 2, 0, Math.PI * part));
+  return sphCache.get(k);
+}
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _yAxis = new THREE.Vector3(0, 1, 0);
 
 export class CharacterModel {
   constructor(teamColor, weaponId, skin = 'default') {
@@ -231,35 +266,64 @@ export class CharacterModel {
     const M = { ...base, suit: base.suit.clone() };
     this.mats = M;
     this.root = new THREE.Group();
-    const add = (p, w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(boxGeo(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; p.add(m); return m; };
-    // legs (pivot at hip)
+    const mesh = (p, geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; p.add(m); return m; };
+    const add = (p, w, h, d, mat, x, y, z, r = 0.025) => mesh(p, rbox(w, h, d, r), mat, x, y, z);
+    // capsule limb between two points (in parent space)
+    const limb = (p, from, to, r, mat) => {
+      _a.set(...from); _b.set(...to);
+      const len = _a.distanceTo(_b);
+      const m = mesh(p, capsule(r, Math.max(0.01, len - r * 0.6)), mat, (_a.x + _b.x) / 2, (_a.y + _b.y) / 2, (_a.z + _b.z) / 2);
+      m.quaternion.setFromUnitVectors(_yAxis, _b.sub(_a).normalize());
+      return m;
+    };
+    // legs (pivot at hip) – thigh, knee pad, shin, boot
     this.hips = new THREE.Group(); this.hips.position.y = 0.88; this.root.add(this.hips);
-    this.legL = new THREE.Group(); this.legL.position.set(-0.12, 0, 0); this.hips.add(this.legL);
-    this.legR = new THREE.Group(); this.legR.position.set(0.12, 0, 0); this.hips.add(this.legR);
+    this.legL = new THREE.Group(); this.legL.position.set(-0.11, 0, 0); this.hips.add(this.legL);
+    this.legR = new THREE.Group(); this.legR.position.set(0.11, 0, 0); this.hips.add(this.legR);
     for (const leg of [this.legL, this.legR]) {
-      add(leg, 0.18, 0.46, 0.2, M.suit, 0, -0.23, 0);
+      limb(leg, [0, -0.02, 0], [0, -0.44, 0.01], 0.09, M.suit);
+      mesh(leg, capsule(0.045, 0.1), M.dark, (leg === this.legL ? -1 : 1) * 0.085, -0.2, 0.0); // thigh pocket
       leg.knee = new THREE.Group(); leg.knee.position.y = -0.46; leg.add(leg.knee);
-      add(leg.knee, 0.17, 0.38, 0.19, M.suit, 0, -0.2, 0);
-      add(leg.knee, 0.19, 0.1, 0.28, M.boots, 0, -0.38, -0.04);
-      add(leg, 0.19, 0.12, 0.21, M.team, 0, -0.05, 0);
+      limb(leg.knee, [0, 0, 0], [0, -0.36, 0], 0.075, M.suit);
+      add(leg.knee, 0.13, 0.12, 0.06, M.dark, 0, -0.02, -0.07, 0.03); // knee pad
+      add(leg.knee, 0.13, 0.12, 0.27, M.boots, 0, -0.4, -0.045, 0.04); // boot
+      add(leg.knee, 0.135, 0.035, 0.28, M.dark, 0, -0.455, -0.045, 0.012); // sole
     }
     // upper body (pivot at hip for crouch/slide lean)
     this.upper = new THREE.Group(); this.hips.add(this.upper);
-    this.torso = add(this.upper, 0.48, 0.58, 0.27, M.suit, 0, 0.32, 0);
-    add(this.upper, 0.5, 0.36, 0.3, M.team, 0, 0.38, 0); // vest
-    add(this.upper, 0.18, 0.12, 0.05, M.dark, -0.1, 0.36, -0.17); add(this.upper, 0.18, 0.12, 0.05, M.dark, 0.1, 0.36, -0.17);
-    add(this.upper, 0.3, 0.18, 0.14, M.dark, 0, 0.42, 0.2); // backpack
-    // head
+    add(this.upper, 0.36, 0.2, 0.22, M.suit, 0, 0.02, 0, 0.07); // pelvis
+    add(this.upper, 0.38, 0.05, 0.24, M.dark, 0, 0.1, 0, 0.02); // belt
+    this.torso = add(this.upper, 0.42, 0.46, 0.25, M.suit, 0, 0.36, 0, 0.09);
+    add(this.upper, 0.44, 0.34, 0.3, M.vest, 0, 0.39, 0, 0.05); // plate carrier
+    for (const x of [-0.12, 0, 0.12]) add(this.upper, 0.1, 0.13, 0.06, M.vest, x, 0.31, -0.17, 0.02); // mag pouches
+    add(this.upper, 0.16, 0.06, 0.02, M.teamBright, 0, 0.5, -0.155, 0.01); // team patch
+    add(this.upper, 0.3, 0.3, 0.13, M.dark, 0, 0.4, 0.2, 0.05); // backpack
+    add(this.upper, 0.28, 0.08, 0.12, M.vest, 0, 0.58, 0.2, 0.03);
+    // head: neck, head, helmet shell, visor/goggles, headset
     this.neck = new THREE.Group(); this.neck.position.y = 0.62; this.upper.add(this.neck);
-    this.head = add(this.neck, 0.28, 0.28, 0.28, M.skin, 0, 0.15, 0);
-    add(this.neck, 0.3, 0.14, 0.3, M.team, 0, 0.27, 0.0); // helmet
-    add(this.neck, 0.24, 0.07, 0.04, M.visor, 0, 0.17, -0.14);
+    mesh(this.neck, capsule(0.06, 0.06), M.skin, 0, 0.02, 0);
+    this.head = mesh(this.neck, sphere(0.115), M.skin, 0, 0.15, -0.005);
+    this.head.scale.set(0.95, 1.08, 1.02);
+    const helm = mesh(this.neck, sphere(0.14, 0.52), M.helmet, 0, 0.18, 0.005);
+    helm.scale.set(1, 0.95, 1.08);
+    add(this.neck, 0.27, 0.03, 0.3, M.helmet, 0, 0.18, 0.01, 0.012); // rim
+    add(this.neck, 0.2, 0.06, 0.05, M.visor, 0, 0.16, -0.115, 0.02); // goggles
+    add(this.neck, 0.06, 0.03, 0.03, M.teamBright, 0, 0.3, 0.02, 0.01); // helmet strobe
+    for (const x of [-0.13, 0.13]) add(this.neck, 0.04, 0.09, 0.08, M.dark, x, 0.13, 0.01, 0.018); // headset cups
     // arms holding the weapon (aim pivot at shoulders)
     this.aim = new THREE.Group(); this.aim.position.set(0, 0.52, 0); this.upper.add(this.aim);
-    const armR = add(this.aim, 0.12, 0.12, 0.38, M.suit, 0.2, -0.12, -0.14); armR.rotation.x = 0.35;
-    const armL = add(this.aim, 0.12, 0.12, 0.42, M.suit, -0.12, -0.14, -0.26); armL.rotation.set(0.25, 0.45, 0);
-    add(this.aim, 0.13, 0.13, 0.13, M.team, 0.24, -0.02, 0.0); add(this.aim, 0.13, 0.13, 0.13, M.team, -0.24, -0.02, 0.0);
-    this.gunMount = new THREE.Group(); this.gunMount.position.set(0.12, -0.18, -0.34); this.aim.add(this.gunMount);
+    const gm = [0.12, -0.18, -0.34];
+    const rHand = [gm[0], gm[1] - 0.07, gm[2] + 0.12], lHand = [gm[0] - 0.02, gm[1] - 0.02, gm[2] - 0.3];
+    const rElbow = [0.27, -0.27, -0.02], lElbow = [-0.16, -0.26, -0.24];
+    for (const [sh, el, hd] of [[[0.21, 0, 0], rElbow, rHand], [[-0.21, 0, 0], lElbow, lHand]]) {
+      mesh(this.aim, sphere(0.085), M.suit, ...sh); // shoulder
+      limb(this.aim, sh, el, 0.065, M.suit);
+      limb(this.aim, el, hd, 0.055, M.suit);
+      mesh(this.aim, sphere(0.05), M.glove, ...hd);
+    }
+    add(this.aim, 0.1, 0.05, 0.1, M.teamBright, 0.23, -0.07, 0.0, 0.02); // armband
+    add(this.aim, 0.1, 0.05, 0.1, M.teamBright, -0.23, -0.07, 0.0, 0.02);
+    this.gunMount = new THREE.Group(); this.gunMount.position.set(...gm); this.aim.add(this.gunMount);
     this.setWeapon(weaponId, skin);
     this.phase = 0;
     this.deathT = -1;
