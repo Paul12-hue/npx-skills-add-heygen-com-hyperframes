@@ -4,6 +4,10 @@ import { CollisionWorld } from './collision.js';
 import { NavGrid } from './nav.js';
 import { buildDetails, updateDetails } from './details.js';
 import { buildMap } from './maps.js';
+import { placeDecor } from './decor.js';
+import { prepareCars, buildCars } from './cars.js';
+import { buildFacades } from './facade.js';
+import { pomCompile } from './assets.js';
 import { getMaterial, materialTile, materialOffset } from './textures.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 
@@ -24,6 +28,8 @@ const _u = new THREE.Vector3(), _w = new THREE.Vector3(), _c = new THREE.Vector3
 // so corners catch light like real bevelled concrete, wood and steel instead of being razor sharp.
 function bevelMaterial(base) {
   const m = base.clone();
+  const pom = base.pom;
+  m.pom = pom;
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -46,7 +52,11 @@ function bevelMaterial(base) {
           normal = normalize(normal + bend * 1.25);
         }`);
   };
-  m.customProgramCacheKey = () => 'bevel';
+  if (pom) {
+    const bevel = m.onBeforeCompile;
+    m.onBeforeCompile = (sh) => { bevel(sh); pomCompile(sh, m); };
+  }
+  m.customProgramCacheKey = () => 'bevel' + (pom ? 'pom' + pom.steps : '');
   return m;
 }
 
@@ -60,8 +70,12 @@ export class World {
     this.col.killY = this.def.killY;
     this.quality = quality;
     this.disposables = [];
+    prepareCars(this);
     for (const b of this.def.boxes) if (b.collide) this.col.add(b.min, b.max, b.mat);
     this.buildMeshes();
+    buildCars(this);
+    this.facadeCount = buildFacades(this);
+    placeDecor(this);
     this.buildSky();
     this.buildLights();
     if (withNav) {
@@ -82,6 +96,28 @@ export class World {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(b);
     }
+    // spatial hash of visual boxes for the shared-edge test
+    const CELL = 4, hash = new Map();
+    for (const b of this.def.boxes) {
+      if (!b.visual) continue;
+      for (let x = Math.floor(b.min[0] / CELL); x <= Math.floor(b.max[0] / CELL); x++) for (let z = Math.floor(b.min[2] / CELL); z <= Math.floor(b.max[2] / CELL); z++) {
+        const k = x * 73856093 ^ z * 19349663;
+        if (!hash.has(k)) hash.set(k, []);
+        hash.get(k).push(b);
+      }
+    }
+    const shared = (b, nrm, p) => {
+      const list = hash.get(Math.floor(p[0] / CELL) * 73856093 ^ Math.floor(p[2] / CELL) * 19349663);
+      if (!list) return false;
+      const ax = nrm[0] !== 0 ? 0 : nrm[1] !== 0 ? 1 : 2, sgn = nrm[ax];
+      const f = sgn > 0 ? b.max[ax] : b.min[ax];
+      for (const o of list) {
+        if (o === b) continue;
+        if (p[0] < o.min[0] || p[0] > o.max[0] || p[1] < o.min[1] || p[1] > o.max[1] || p[2] < o.min[2] || p[2] > o.max[2]) continue;
+        if (Math.abs((sgn > 0 ? o.max[ax] : o.min[ax]) - f) < 0.003) return true;
+      }
+      return false;
+    };
     for (const [key, boxes] of groups) {
       const [mat, sh] = key.split('|');
       const tile = materialTile(mat);
@@ -93,7 +129,7 @@ export class World {
       let v = 0, ii = 0;
       for (const b of boxes) {
         const [x0, y0, z0] = b.min, [x1, y1, z1] = b.max;
-        const tint = 0.9 + rnd() * 0.14;
+        const tint = 0.96 + rnd() * 0.04;
         const faces = [
           // normal, 4 corners
           [[1, 0, 0], [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]]],
@@ -111,9 +147,13 @@ export class World {
           const FW = Math.hypot(c1[0] - c0[0], c1[1] - c0[1], c1[2] - c0[2]), FH = Math.hypot(c2[0] - c1[0], c2[1] - c1[1], c2[2] - c1[2]);
           const T = [(c1[0] - c0[0]) / FW, (c1[1] - c0[1]) / FW, (c1[2] - c0[2]) / FW], Bv = [(c2[0] - c1[0]) / FH, (c2[1] - c1[1]) / FH, (c2[2] - c1[2]) / FH];
           const fuv = [[0, 0], [FW, 0], [FW, FH], [0, FH]];
+          // edges that continue into a neighbouring coplanar box get no bevel (no seams on walls built from pieces)
+          const sh = (ea, eb, dir) => shared(b, nrm, [(ea[0] + eb[0]) / 2 + dir[0] * 0.03 - nrm[0] * 0.02, (ea[1] + eb[1]) / 2 + dir[1] * 0.03 - nrm[1] * 0.02, (ea[2] + eb[2]) / 2 + dir[2] * 0.03 - nrm[2] * 0.02]) ? 6 : 0;
+          const sL = sh(corners[0], corners[3], [-T[0], -T[1], -T[2]]), sR = sh(corners[1], corners[2], T);
+          const sB = sh(corners[0], corners[1], [-Bv[0], -Bv[1], -Bv[2]]), sT = sh(corners[3], corners[2], Bv);
           let ci = 0;
           for (const c of corners) {
-            edge[v * 4] = fuv[ci][0]; edge[v * 4 + 1] = fuv[ci][1]; edge[v * 4 + 2] = FW; edge[v * 4 + 3] = FH; ci++;
+            edge[v * 4] = fuv[ci][0] + sL; edge[v * 4 + 1] = fuv[ci][1] + sB; edge[v * 4 + 2] = FW + sL + sR; edge[v * 4 + 3] = FH + sB + sT; ci++;
             tan[v * 3] = T[0]; tan[v * 3 + 1] = T[1]; tan[v * 3 + 2] = T[2];
             bit[v * 3] = Bv[0]; bit[v * 3 + 1] = Bv[1]; bit[v * 3 + 2] = Bv[2];
             pos[v * 3] = c[0]; pos[v * 3 + 1] = c[1]; pos[v * 3 + 2] = c[2];
@@ -127,7 +167,7 @@ export class World {
             uv[v * 2] = u / tile + off; uv[v * 2 + 1] = w / tile + off;
             let shadeF = nrm[1] === 1 ? 1 : nrm[1] === -1 ? 0.7 : 0.97;
             // grime / contact darkening toward the bottom of walls
-            if (nrm[1] === 0 && c[1] === y0 && y1 - y0 > 0.25) shadeF *= 0.8;
+            if (nrm[1] === 0 && c[1] === y0 && y0 < 0.05 && y1 - y0 > 0.25) shadeF *= 0.82;
             colr[v * 3] = colr[v * 3 + 1] = colr[v * 3 + 2] = tint * shadeF;
             v++;
           }

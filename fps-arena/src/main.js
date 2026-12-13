@@ -13,6 +13,7 @@ import { MAP_LIST } from './maps.js';
 import { MODES } from './config.js';
 import { Graphics } from './gfx.js';
 import { setTextureQuality } from './textures.js';
+import { Assets } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -26,6 +27,7 @@ class App {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.gfx = new Graphics(this.renderer);
+    Assets.init(this.renderer);
     this.gfx.onDowngrade = (q) => {
       settings.quality = q; this.applySettings();
       if (this.hud) this.hud.message('GRAPHICS LOWERED TO ' + q.toUpperCase() + ' FOR A SMOOTH FRAME RATE', 'info');
@@ -82,8 +84,10 @@ class App {
     if (this.game) this.game.resize(w, h);
   }
 
-  setMenuMap(id) {
-    if (this.menuWorld && this.menuWorld.mapId === id) return;
+  setMenuMap(id, force = false) {
+    if (!force && this.menuWorld && this.menuWorld.mapId === id) return;
+    // swap in the photo-scanned version as soon as its assets are in
+    if (!force) Assets.prepare(id, settings.quality).then(() => { if (this.state === 'menu' && this.menuWorld && this.menuWorld.mapId === id) this.setMenuMap(id, true); }).catch(() => {});
     if (this.menuWorld) { this.menuScene.remove(this.menuWorld.group); this.menuWorld.dispose(); }
     this.menuWorld = new World(id, settings.quality, false);
     this.menuWorld.initEnvironment(this.renderer);
@@ -95,10 +99,19 @@ class App {
   }
 
   // ---------------------------------------------------------------- match lifecycle
-  startMatch() {
+  async startMatch() {
+    if (this.starting) return;
+    this.starting = true;
     $('loading').classList.add('show');
     $('end-screen').classList.remove('show');
+    const lt = $('loading-text');
+    lt.textContent = 'LOADING ASSETS…';
+    try {
+      await Assets.prepare(settings.play.map, settings.quality, (f) => { lt.textContent = `LOADING ASSETS ${Math.round(f * 100)}%`; });
+    } catch (e) { console.warn(e); }
+    lt.textContent = 'BUILDING MAP…';
     setTimeout(() => {
+      this.starting = false;
       if (this.game) { this.gfx.detach(); this.game.dispose(); this.game = null; }
       const p = settings.play;
       const mode = MODES[p.mode];

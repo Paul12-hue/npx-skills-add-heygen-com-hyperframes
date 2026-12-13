@@ -4,6 +4,7 @@ import * as CANNON from 'cannon-es';
 import * as THREE from 'three';
 import { audio } from './audio.js';
 import { getMaterial } from './textures.js';
+import { Assets, PROP_MODELS } from './assets.js';
 
 const G_STATIC = 1, G_PROP = 2, G_RAG = 4, G_SMALL = 8;
 const STEP = 1 / 90;
@@ -29,14 +30,32 @@ const PROPS = {
   can: { mass: 0.25, kind: 'metal', r: 0.034, h: 0.12, soft: true },
   bucket: { mass: 1.0, kind: 'plastic', r: 0.15, h: 0.3, soft: true },
   techbox: { mass: 9, kind: 'metal', w: 0.6, h: 0.32, d: 0.42 },
+  // scanned-only props (dimensions come from the model)
+  jerrycan: { mass: 9, kind: 'metal', w: 0.35, h: 0.46, d: 0.17, scanOnly: true },
+  tyre: { mass: 9, kind: 'plastic', r: 0.3, h: 0.17, scanOnly: true },
+  propane: { mass: 14, kind: 'metal', r: 0.17, h: 0.55, scanOnly: true },
+  pcrate: { mass: 1.4, kind: 'plastic', w: 0.3, h: 0.26, d: 0.41, soft: true, scanOnly: true },
+  trashbag: { mass: 3, kind: 'cardboard', w: 0.5, h: 0.55, d: 0.45, soft: true, scanOnly: true },
+  ammo: { mass: 4, kind: 'metal', w: 0.09, h: 0.18, d: 0.26, scanOnly: true },
 };
+// bring physics shapes in line with the scanned models' real dimensions
+function syncPropDims() {
+  for (const [type, spec] of Object.entries(PROP_MODELS)) {
+    const P = PROPS[type];
+    if (!P || !Assets.hasModel(spec.id)) continue;
+    if (!spec.size) { const inst = Assets.instance(spec, true); if (!inst) continue; spec.size = inst.size.clone(); }
+    const z = spec.size;
+    if (P.r !== undefined) { P.r = (z.x + z.z) / 4; P.h = z.y; } else { P.w = z.x; P.h = z.y; P.d = z.z; }
+    P.scanned = true;
+  }
+}
 const THEMES = {
-  urban: [['barrels', 2], ['cones', 3], ['bins', 2], ['boxes', 2], ['cans', 2]],
-  warehouse: [['boxes', 4], ['crates', 3], ['barrels', 3], ['cans', 1]],
-  town: [['bins', 2], ['boxes', 2], ['cones', 1], ['cans', 2], ['buckets', 1]],
-  desert: [['barrels', 4], ['crates', 3], ['boxes', 1], ['buckets', 1]],
-  facility: [['techboxes', 3], ['boxes', 2], ['cans', 2], ['barrels', 1], ['cones', 1]],
-  rooftops: [['barrels', 2], ['cones', 2], ['boxes', 2], ['buckets', 1], ['cans', 1]],
+  urban: [['barrels', 2], ['cones', 3], ['bins', 2], ['boxes', 2], ['cans', 2], ['trash', 2], ['tyres', 1], ['pcrates', 1]],
+  warehouse: [['boxes', 4], ['crates', 3], ['barrels', 3], ['cans', 1], ['jerrycans', 2], ['propane', 1], ['pcrates', 2]],
+  town: [['bins', 2], ['boxes', 2], ['cones', 1], ['cans', 2], ['buckets', 1], ['trash', 2], ['pcrates', 1]],
+  desert: [['barrels', 4], ['crates', 3], ['boxes', 1], ['buckets', 1], ['jerrycans', 2], ['tyres', 2], ['ammo', 2]],
+  facility: [['techboxes', 3], ['boxes', 2], ['cans', 2], ['barrels', 1], ['cones', 1], ['propane', 1], ['pcrates', 1]],
+  rooftops: [['barrels', 2], ['cones', 2], ['boxes', 2], ['buckets', 1], ['cans', 1], ['propane', 1], ['tyres', 1], ['trash', 1]],
 };
 
 export class Physics {
@@ -60,6 +79,7 @@ export class Physics {
     this.mats = new Map();
     this.acc = 0;
     this.buildStatic(game.world);
+    syncPropDims();
     this.spawnProps(game.world);
     this.initCasings(quality === 'low' ? 0 : quality === 'medium' ? 16 : 36);
   }
@@ -88,6 +108,10 @@ export class Physics {
     const g = new THREE.Group();
     const P = PROPS[type];
     const add = (geo, mat, y = 0, x = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+    // photo-scanned model where available
+    const spec = PROP_MODELS[type];
+    const inst = spec && P.scanned ? Assets.instance(spec, true) : null;
+    if (inst) { g.add(inst.obj); return g; }
     const std = (k, o) => this.mat(k, () => new THREE.MeshStandardMaterial(o));
     switch (type) {
       case 'barrel': case 'barrelRed': {
@@ -149,7 +173,7 @@ export class Physics {
     else if (type === 'cone') {
       body.addShape(new CANNON.Cylinder(0.03, P.r, P.h - 0.03, 10), new CANNON.Vec3(0, 0.015, 0));
       body.addShape(new CANNON.Box(new CANNON.Vec3(0.19, 0.015, 0.19)), new CANNON.Vec3(0, -P.h / 2 + 0.015, 0));
-    } else body.addShape(new CANNON.Cylinder(P.r, type === 'bin' ? P.r * 0.88 : type === 'bucket' ? P.r * 0.85 : P.r, P.h, type === 'can' ? 8 : 14));
+    } else body.addShape(new CANNON.Cylinder(P.r, type === 'bin' && !P.scanned ? P.r * 0.88 : type === 'bucket' ? P.r * 0.85 : P.r, P.h, type === 'can' ? 8 : 14));
     return body;
   }
 
@@ -219,10 +243,18 @@ export class Physics {
       bins: (n) => { place('bin', n, J() * 0.3, J() * 0.3); if (rnd() < 0.5) place('bin', n, 0.62, J() * 0.2); if (rnd() < 0.6) place('can', n, -0.5 + J(), J()); },
       cans: (n) => { const c = 4 + ((rnd() * 5) | 0); for (let i = 0; i < c; i++) place('can', n, J() * 2.4, J() * 2.4); },
       buckets: (n) => { place('bucket', n, J(), J()); if (rnd() < 0.5) place('bucket', n, 0.4 + J() * 0.3, J()); },
+      jerrycans: (n) => { const c = 1 + ((rnd() * 3) | 0); for (let i = 0; i < c; i++) place('jerrycan', n, i * 0.4 + J() * 0.1, J() * 0.2); },
+      tyres: (n) => { const a = place('tyre', n, J() * 0.3, J() * 0.3); if (a && rnd() < 0.7) this.addProp('tyre', a.body.position.x + J() * 0.08, a.body.position.y + PROPS.tyre.h / 2 + 0.01, a.body.position.z + J() * 0.08, rnd() * 6); if (rnd() < 0.5) place('tyre', n, 0.75, J()); },
+      propane: (n) => { const c = 1 + ((rnd() * 3) | 0); for (let i = 0; i < c; i++) place('propane', n, i * 0.42 + J() * 0.1, J() * 0.15); },
+      pcrates: (n) => { const a = place('pcrate', n, J() * 0.3, J() * 0.3); if (a && rnd() < 0.6) this.addProp('pcrate', a.body.position.x, a.body.position.y + PROPS.pcrate.h + 0.005, a.body.position.z, rnd() * 0.3); place('pcrate', n, 0.5, J() * 0.2); },
+      trash: (n) => { const c = 2 + ((rnd() * 3) | 0); for (let i = 0; i < c; i++) place('trashbag', n, (i % 2) * 0.5 + J() * 0.2, ((i / 2) | 0) * 0.45 + J() * 0.2); if (rnd() < 0.6) place('bin', n, -0.7, J() * 0.2); },
+      ammo: (n) => { const c = 2 + ((rnd() * 3) | 0); for (let i = 0; i < c; i++) place('ammo', n, i * 0.16 + J() * 0.05, J() * 0.2); },
       techboxes: (n) => { const a = place('techbox', n, J() * 0.3, J() * 0.3); if (a && rnd() < 0.6) this.addProp('techbox', a.body.position.x, a.body.position.y + PROPS.techbox.h / 2 + 0.001, a.body.position.z, rnd() * 0.4); place('techbox', n, 0.7, J() * 0.3); },
     };
     for (const [kind, count] of plan) {
       const n = Math.max(1, Math.round(count * budget));
+      const needs = { jerrycans: 'jerrycan', tyres: 'tyre', propane: 'propane', pcrates: 'pcrate', trash: 'trashbag', ammo: 'ammo' }[kind];
+      if (needs && !PROPS[needs].scanned) continue; // scanned-only prop whose model is not available
       for (let i = 0; i < n; i++) { const node = pickNode(); if (node) clusters[kind](node); }
     }
     // let stacks settle before the match starts
@@ -531,6 +563,7 @@ class Ragdoll {
     // keep the model's own bounds sane for culling / shadows
     const pb = this.bodies[0].position;
     this.model.ragPos = pb;
+    this.model.retarget?.();
   }
 
   remove() {

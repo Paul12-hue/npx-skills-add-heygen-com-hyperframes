@@ -7,6 +7,8 @@ export class MapBuilder {
     this.lights = [];
     this.spawns = { A: [], B: [] };
     this.hardpoints = [];
+    this.buildings = [];
+    this.cars = [];
     this.theme = {};
     this.bounds = null;
     this.killY = -10;
@@ -149,6 +151,7 @@ export class MapBuilder {
         this.stairs(r.x0, r.z0, r.x1, r.z1, r.dir, f * fh, (f + 1) * fh, o.stairMat || 'wood');
       }
     }
+    this.buildings.push({ x0, z0, x1, z1, H, floors, fh, doors, parapet: !!o.parapet });
     return { x0, z0, x1, z1, H };
   }
 
@@ -172,6 +175,7 @@ export class MapBuilder {
 
   car(cx, cz, along = 'x', mat = 'carRed') {
     const L = 4.4, W = 1.9;
+    const first = this.boxes.length;
     if (along === 'x') {
       this.b(cx, cz, L, W, 0.95, 0.25, mat);
       this.b(cx - 0.2, cz, 2.3, W - 0.2, 0.6, 1.2, 'glassDark');
@@ -186,6 +190,7 @@ export class MapBuilder {
     // collision for the underbody gap
     if (along === 'x') this.clip(cx - L / 2, 0, cz - W / 2, cx + L / 2, 0.25, cz + W / 2);
     else this.clip(cx - W / 2, 0, cz - L / 2, cx + W / 2, 0.25, cz + L / 2);
+    this.cars.push({ cx, cz, along, mat, boxes: this.boxes.slice(first) });
   }
 
   // Low jersey barrier / sandbag wall
@@ -210,7 +215,7 @@ export class MapBuilder {
 
   build() {
     return {
-      id: this.id, boxes: this.boxes, lights: this.lights, spawns: this.spawns, hardpoints: this.hardpoints,
+      id: this.id, boxes: this.boxes, lights: this.lights, spawns: this.spawns, hardpoints: this.hardpoints, buildings: this.buildings, cars: this.cars,
       theme: this.theme, bounds: this.bounds, killY: this.killY,
     };
   }

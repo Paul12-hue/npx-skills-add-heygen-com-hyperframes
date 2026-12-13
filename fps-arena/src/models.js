@@ -3,6 +3,13 @@ import * as THREE from 'three';
 import { SKINS, WEAPONS } from './config.js';
 import { makeTexture, makeSurface } from './textures.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { Assets } from './assets.js';
+
+const SCANNED = {
+  bolt: { id: 'bolt_action_rifle_7_62', drop: /bullet/, dz: -0.23, dy: -0.03, muzzleY: -0.01, sight: 'bolt_action_rifle_7_62_scope', scope: true, left: [0, -0.06, -0.4], bolt: ['bolt_action_rifle_7_62_bolt_a', 'bolt_action_rifle_7_62_bolt_b'], magZ: -0.05 },
+  pistol: { id: 'service_pistol', drop: /_b$|magazine|bullet/, dz: 0.017, dy: -0.03, muzzleY: 0.03, slide: ['service_pistol_slide_a', 'service_pistol_hammer_a'], left: [-0.02, -0.07, 0.03], magZ: 0.03 },
+};
 
 const boxGeoCache = new Map();
 function boxGeo(w, h, d) {
@@ -74,7 +81,38 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
   let muzzleZ = -0.6, muzzleY = 0.02, sightY = 0.08, sightZ = 0, leftHand = new THREE.Vector3(0, -0.03, -0.3);
   let scope = false;
 
-  switch (def.model) {
+  // photo-scanned firearms (Poly Haven): placed so grip, sight line and muzzle line up with the rig
+  const scan = SCANNED[def.model];
+  const scanned = scan && (skinId === 'default' || !SKINS[skinId]) && Assets.hasModel(scan.id);
+  if (scanned) {
+    const g = Assets.model(scan.id).scene.clone(true);
+    const drop = [];
+    g.traverse((o) => { if (o.isMesh && scan.drop.test(o.name)) drop.push(o); });
+    for (const o of drop) o.parent.remove(o);
+    const holder = new THREE.Group();
+    holder.rotation.y = Math.PI / 2; // scans run along +x: turn the muzzle to -z
+    holder.position.set(0, scan.dy, scan.dz);
+    holder.add(g);
+    root.add(holder);
+    root.updateMatrixWorld(true);
+    g.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.castShadow = false; o.receiveShadow = false; } });
+    const box = new THREE.Box3().setFromObject(g);
+    const local = (o) => new THREE.Box3().setFromObject(o).applyMatrix4(new THREE.Matrix4().copy(root.matrixWorld).invert());
+    muzzleZ = box.min.z + 0.01; muzzleY = scan.muzzleY;
+    const sightNode = scan.sight && g.getObjectByName(scan.sight);
+    if (sightNode) { const sb = local(sightNode); sightY = (sb.min.y + sb.max.y) / 2; } else sightY = box.max.y + 0.004;
+    leftHand.set(...scan.left);
+    scope = !!scan.scope;
+    const regroup = (names, key) => {
+      const grp = group(root);
+      for (const n of names) { const o = g.getObjectByName(n); if (o) grp.attach(o); }
+      parts[key] = grp;
+    };
+    if (scan.bolt) regroup(scan.bolt, 'bolt');
+    if (scan.slide) regroup(scan.slide, 'slide');
+    parts.mag = group(root, 0, -0.07, scan.magZ);
+  }
+  if (!scanned) switch (def.model) {
     case 'm4': {
       B(root, 0.06, 0.08, 0.36, M.body, 0, 0.0, -0.06);
       B(root, 0.068, 0.075, 0.26, M.dark, 0, 0.005, -0.36);
@@ -230,7 +268,9 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
     if (parts.pump) { root.remove(left); parts.pump.add(left); left.position.set(0, -0.02, 0); arms.leftRest.set(0, -0.02, 0); arms.onPump = true; }
   }
   root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
-  return { root, muzzle, eject, parts, sightY, sightZ, arms, scope, def, mats: M };
+  const pistolGrip = def.cls === 'Pistol';
+  const grips = { r: new THREE.Vector3(0, -0.07, pistolGrip ? 0.04 : 0.06), l: leftHand.clone() };
+  return { root, muzzle, eject, parts, sightY, sightZ, arms, scope, def, mats: M, grips };
 }
 
 // ---------------------------------------------------------------- Characters
@@ -276,6 +316,9 @@ function sphere(r, part = 1) {
   return sphCache.get(k);
 }
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _yAxis = new THREE.Vector3(0, 1, 0);
+const _t = new THREE.Vector3(), _s1 = new THREE.Vector3(), _s2 = new THREE.Vector3(), _s3 = new THREE.Vector3(), _s4 = new THREE.Vector3();
+const _s5 = new THREE.Vector3(), _s6 = new THREE.Vector3(), _s7 = new THREE.Vector3(), _s8 = new THREE.Vector3();
+const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 
 export class CharacterModel {
   constructor(teamColor, weaponId, skin = 'default') {
@@ -342,6 +385,7 @@ export class CharacterModel {
     add(this.aim, 0.1, 0.05, 0.1, M.teamBright, -0.23, -0.07, 0.0, 0.02);
     this.gunMount = new THREE.Group(); this.gunMount.position.set(...gm); this.aim.add(this.gunMount);
     this.setWeapon(weaponId, skin);
+    this.attachSoldier(teamColor);
     this.phase = 0;
     this.deathT = -1;
     this.flashT = 0;
@@ -350,7 +394,7 @@ export class CharacterModel {
   setWeapon(id, skin = 'default') {
     if (this.gun) this.gunMount.remove(this.gun.root);
     this.gun = buildWeapon(id, skin, false);
-    this.gun.root.scale.setScalar(1.15);
+    this.gun.root.scale.setScalar(this.skinRig ? 1.0 : 1.15);
     this.gunMount.add(this.gun.root);
     this.gun.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   }
@@ -359,7 +403,7 @@ export class CharacterModel {
 
   // state: {speed, vx, vz, crouch(0..1), slide(bool), air(bool), pitch, yaw, reloading}
   update(dt, st) {
-    if (this.ragdoll) return; // physics drives the body
+    if (this.ragdoll) return; // physics drives the body (and calls retarget)
     this.root.position.set(st.x, st.y, st.z);
     this.root.rotation.y = st.yaw;
     if (this.deathT >= 0) {
@@ -367,6 +411,7 @@ export class CharacterModel {
       const t = Math.min(1, this.deathT / 0.45);
       this.root.rotation.x = -t * t * 1.45;
       this.root.position.y = st.y - Math.max(0, this.deathT - 1.4) * 0.8;
+      this.retarget();
       return;
     }
     this.root.rotation.x = 0;
@@ -425,7 +470,120 @@ export class CharacterModel {
       this.flashT -= dt;
       const kf = Math.max(0, this.flashT / 0.12);
       this.mats.suit.emissive?.setRGB(kf * 0.9, kf * 0.15, kf * 0.1);
+      if (this.skinRig) for (const m of this.skinRig.mats) m.emissive.setRGB(kf * 0.5, kf * 0.08, kf * 0.05);
     }
+    this.retarget();
+  }
+
+  // ---------------------------------------------------------------- photo-real soldier skin
+  // The rigged soldier mesh follows the procedural joint groups (hips, spine, head, legs) by copying their
+  // world rotations onto the matching bones; the arms reach the weapon with two-bone IK. Ragdolls drive the
+  // same groups, so the skinned body falls with physics too.
+  attachSoldier(teamColor) {
+    const S = Assets.soldier;
+    if (!S) return;
+    const skin = cloneSkinned(S.gltf.scene);
+    const tc = new THREE.Color(teamColor);
+    const scheme = tc.b > tc.r ? 'a' : 'b'; // blue team: ranger green, red team / FFA: coyote brown
+    const mats = [];
+    skin.traverse((o) => {
+      if (!o.isSkinnedMesh) return;
+      const m = o.material.clone();
+      if (S.maps[scheme]) m.map = S.maps[scheme];
+      m.color.setRGB(1, 1, 1); m.roughness = /visor/i.test(m.name) ? 0.35 : 0.82; m.metalness = /visor/i.test(m.name) ? 0.5 : 0.0;
+      m.emissive = new THREE.Color(0); m.envMapIntensity = 0.9;
+      o.material = m; mats.push(m);
+      o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+    });
+    const holder = new THREE.Group();
+    holder.scale.setScalar(0.95);
+    holder.add(skin);
+    this.root.add(holder);
+    const bones = {};
+    skin.traverse((o) => { if (o.isBone) bones[o.name.replace(/^mixamorig:?/, '')] = o; });
+    if (!bones.Hips || !bones.LeftArm || !bones.RightArm) { this.root.remove(holder); return; }
+    // face -Z like the procedural rig (the scan faces +Z: its left leg sits at +X)
+    this.root.updateMatrixWorld(true);
+    if (bones.LeftUpLeg.getWorldPosition(_a).x > 0) holder.rotation.y = Math.PI;
+    this.root.updateMatrixWorld(true);
+    // hide the primitive body; keep the weapon
+    this.root.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) { let p = o, inGun = false; while (p) { if (p === this.gunMount) { inGun = true; break; } p = p.parent; } if (!inGun) o.visible = false; } });
+    const gq = (g) => g.getWorldQuaternion(new THREE.Quaternion());
+    const map = { Hips: this.hips, Spine: this.upper, Head: this.neck, LeftUpLeg: this.legL, LeftLeg: this.legL.knee, RightUpLeg: this.legR, RightLeg: this.legR.knee };
+    const order = [];
+    bones.Hips.traverse((b) => { if (b.isBone) order.push(b); });
+    const idx = new Map(order.map((b, i) => [b, i]));
+    const info = order.map((b) => {
+      const name = b.name.replace(/^mixamorig:?/, '');
+      const g = map[name];
+      const e = { bone: b, parent: idx.has(b.parent) ? idx.get(b.parent) : -1, rest: b.quaternion.clone(), wq: new THREE.Quaternion() };
+      if (g) { e.group = g; e.off = gq(g).invert().multiply(gq(b)); }
+      return e;
+    });
+    // hips: bone position relative to the hips group
+    const hipOff = this.hips.worldToLocal(bones.Hips.getWorldPosition(new THREE.Vector3()));
+    // relaxed arms (ragdoll / death): hanging down, attached to the upper body
+    const hang = (bone, child, side) => {
+      const dirNow = child.getWorldPosition(new THREE.Vector3()).sub(bone.getWorldPosition(new THREE.Vector3())).normalize();
+      const dq = new THREE.Quaternion().setFromUnitVectors(dirNow, new THREE.Vector3(side * 0.15, -1, 0.05).normalize());
+      return gq(this.upper).invert().multiply(dq.multiply(gq(bone)));
+    };
+    const armL = hang(bones.LeftArm, bones.LeftForeArm, -1), armR = hang(bones.RightArm, bones.RightForeArm, 1);
+    this.skinRig = { holder, skin, bones, info, hipOff, mats, armL, armR, parentQ: new THREE.Quaternion() };
+    if (this.gun) this.gun.root.scale.setScalar(1.0);
+    // a rifle hold that fits the scanned body's arm length: stock in the shoulder pocket
+    this.gunMount.position.set(0.1, -0.03, -0.2);
+    this.headOffsetY = 0;
+  }
+
+  retarget() {
+    const K = this.skinRig;
+    if (!K) return;
+    this.root.updateMatrixWorld(true);
+    const holderNode = K.bones.Hips.parent;
+    holderNode.getWorldQuaternion(K.parentQ);
+    const relaxed = !!this.ragdoll || this.deathT >= 0;
+    for (const e of K.info) {
+      const pq = e.parent >= 0 ? K.info[e.parent].wq : K.parentQ;
+      if (e.group) e.wq.copy(e.group.getWorldQuaternion(_q1)).multiply(e.off);
+      else if (relaxed && (e.bone === K.bones.LeftArm || e.bone === K.bones.RightArm)) e.wq.copy(this.upper.getWorldQuaternion(_q1)).multiply(e.bone === K.bones.LeftArm ? K.armL : K.armR);
+      else e.wq.copy(pq).multiply(e.rest);
+      e.bone.quaternion.copy(_q2.copy(pq).invert().multiply(e.wq));
+    }
+    K.bones.Hips.position.copy(holderNode.worldToLocal(this.hips.localToWorld(_a.copy(K.hipOff))));
+    K.holder.updateMatrixWorld(true);
+    if (relaxed || !this.gun || this.gun.root.parent !== this.gunMount) return;
+    const gr = this.gun.root;
+    this.ik(K.bones.RightArm, K.bones.RightForeArm, K.bones.RightHand, gr.localToWorld(_t.copy(this.gun.grips.r)), 1);
+    this.ik(K.bones.LeftArm, K.bones.LeftForeArm, K.bones.LeftHand, gr.localToWorld(_t.copy(this.gun.grips.l)), -1);
+  }
+
+  // analytic two-bone IK in world space; side: +1 right arm, -1 left arm (elbow pole down and outward)
+  ik(arm, fore, hand, target, side) {
+    const S = arm.getWorldPosition(_s1), E0 = fore.getWorldPosition(_s2), H0 = hand.getWorldPosition(_s3);
+    const a = S.distanceTo(E0), b = E0.distanceTo(H0);
+    const toT = _s4.copy(target).sub(S);
+    const d = Math.min(Math.max(toT.length(), 1e-4), (a + b) * 0.999);
+    const n = toT.normalize();
+    // pole: down and out in character space
+    const pole = _s5.set(side * 0.6, -1, 0.25).applyQuaternion(this.root.quaternion);
+    pole.sub(_s6.copy(n).multiplyScalar(pole.dot(n))).normalize();
+    const cosA = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d)));
+    const E = _s6.copy(S).addScaledVector(n, a * cosA).addScaledVector(pole, a * Math.sqrt(1 - cosA * cosA));
+    const T = _s7.copy(S).addScaledVector(n, d);
+    // upper arm
+    arm.parent.getWorldQuaternion(_q3);
+    arm.getWorldQuaternion(_q1);
+    _q2.setFromUnitVectors(_s4.copy(E0).sub(S).normalize(), _s8.copy(E).sub(S).normalize());
+    arm.quaternion.copy(_q3.invert().multiply(_q2.multiply(_q1)));
+    arm.updateMatrixWorld(true);
+    // forearm
+    const E1 = fore.getWorldPosition(_s2), H1 = hand.getWorldPosition(_s3);
+    fore.parent.getWorldQuaternion(_q3);
+    fore.getWorldQuaternion(_q1);
+    _q2.setFromUnitVectors(_s4.copy(H1).sub(E1).normalize(), _s8.copy(T).sub(E1).normalize());
+    fore.quaternion.copy(_q3.invert().multiply(_q2.multiply(_q1)));
+    fore.updateMatrixWorld(true);
   }
 
   // flinch away from the shot; head snaps back on headshots

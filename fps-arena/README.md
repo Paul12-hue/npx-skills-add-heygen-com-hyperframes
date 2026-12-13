@@ -4,13 +4,14 @@ Schneller First-Person-Arena-Shooter im Browser (Three.js) mit Bots: kurze, komp
 
 ## Spielen
 
-`dist/index.html` direkt im Browser öffnen (Chrome/Edge/Firefox). Die Datei ist komplett eigenständig, ohne Server und ohne Internet.
+Den Ordner `dist/` über einen Webserver ausliefern und `index.html` öffnen (Chrome/Edge/Firefox/Safari), z. B. `cd dist && python3 -m http.server`. Die fotogescannten Modelle und Texturen liegen in `dist/assets/` (ca. 50 MB) und werden pro Map nachgeladen. Fehlen sie, läuft das Spiel mit den prozeduralen Ersatzgrafiken weiter.
 
 Neu bauen:
 
 ```bash
 npm install
-npm run build   # oder: node build.mjs  →  dist/index.html
+python3 tools/fetch_assets.py   # lädt die Scans (Poly Haven, CC0) nach public/assets/ (nur einmal nötig)
+npm run build                   # oder: node build.mjs  →  dist/index.html + dist/assets/
 ```
 
 ## Steuerung (Standard, im Menü unter Settings → Controls änderbar)
@@ -47,6 +48,12 @@ Auf iPad und anderen Touch-Geräten erscheinen automatisch Bildschirm-Steuerelem
 Wenn ein Browser die Maussperre (Pointer Lock) blockiert, etwa in eingebetteten Vorschauen, läuft das Spiel trotzdem: Die Maus steuert dann ohne Sperre. Esc pausiert.
 
 ## Grafik & Physik
+
+- **Fotogescannte Welt:** Wände, Böden, Straßen, Ziegel, Putz, Holz, Wellblech, Sand und Gras nutzen echte Foto-Scans mit Farb-, Normal-, Rauheits- und Höhenkarten. **Parallax-Occlusion-Mapping** gibt den Oberflächen echte Tiefe: Fugen, Steine und Bretter liegen räumlich vertieft und verdecken sich je nach Blickwinkel (HIGH/ULTRA).
+- **Echte Gebäudefassaden** aus gescannten Fassaden-Bausätzen (Wohnhaus und Fabrik): Fenster mit spiegelndem Glas, Türen, Sockel, Gesimse und Dachkränze.
+- **Gescannte Objekte:** Fässer, Militär- und Holzkisten, Kartons, Mülltonnen, Kanister, Reifen, Gasflaschen, Kunststoffkisten, Müllsäcke, Werkzeug- und Munitionskisten, alle physikalisch beweglich, mit ihren echten Maßen. Dazu Hydranten, Verteilerkästen, Betonbarrieren, Felsen und Büsche; geparkte Autos unter Abdeckplanen.
+- **Realistische Soldaten:** gerigte Soldatenmodelle (Haut-/Knochenanimation) in Ranger-Grün (Team Blau) und Coyote-Braun (Team Rot). Die Arme halten die Waffe per Inverser Kinematik; Ragdolls bewegen das echte Skelett.
+- **Gescannte Waffen:** Repetier-Scharfschützengewehr und Dienstpistole sind echte Scans; die übrigen Waffen haben matte Polymer- und Metalloberflächen.
 
 - **Grafikstufen** LOW / MEDIUM / HIGH / ULTRA (Settings → Video). Desktop startet auf ULTRA, Tablets auf HIGH. „Auto resolution“ senkt bei Bedarf die Renderauflösung und schaltet notfalls eine Stufe herunter, damit das Spiel flüssig bleibt.
 - Physikalischer Himmel mit Wolken, bildbasierte Beleuchtung, Nebel, weiche mitlaufende Schatten, Ambient Occlusion, Bloom, Farbkorrektur und Kantenglättung.
@@ -85,3 +92,8 @@ Wenn ein Browser die Maussperre (Pointer Lock) blockiert, etwa in eingebetteten 
 | `audio.js` | Prozedurale WebAudio-Sounds |
 | `effects.js`, `models.js` | Partikel, Tracer, Decals, Waffen- und Charaktermodelle |
 | `config.js`, `settings.js`, `input.js` | Daten, Einstellungen, Eingabe |
+
+## Lizenzen der Assets
+
+- Texturen und Modelle: [Poly Haven](https://polyhaven.com), CC0 (gemeinfrei).
+- Soldatenmodell: `Soldier.glb` aus den three.js-Beispielen (Mixamo-Rig), für das Spiel umgefärbt (`tools/fetch_assets.py`).

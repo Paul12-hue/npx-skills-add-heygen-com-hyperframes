@@ -118,7 +118,7 @@ export const EQUIPMENT = {
 };
 
 export const SKINS = {
-  default: { name: 'Factory', color: null, metal: 0.6, rough: 0.45 },
+  default: { name: 'Factory', color: null, metal: 0.3, rough: 0.56 },
   arctic: { name: 'Arctic', color: 0xdde6ee, accent: 0x5fa8d3, metal: 0.2, rough: 0.6 },
   crimson: { name: 'Crimson', color: 0x8e1b24, accent: 0x111111, metal: 0.4, rough: 0.4 },
   gold: { name: 'Gold Rush', color: 0xd4a73a, accent: 0x3a2a10, metal: 1.0, rough: 0.22 },
