@@ -212,8 +212,10 @@ export class Bot {
     this.model.update(dt, {
       x: this.pos.x, y: this.pos.y, z: this.pos.z, yaw: this.yaw, pitch: this.pitch,
       speed: this.hspeed(), crouch: this.crouch, slide: this.sliding > 0, air: !this.grounded,
-      vx: this.vel.x, vz: this.vel.z, reloading: !!this.gun?.reloading,
+      vx: this.vel.x, vz: this.vel.z, reloading: !!this.gun?.reloading, hurt: 1 - this.health / this.maxHealth,
     });
+    // wounded: drip blood
+    if (this.health < this.maxHealth * 0.5 && Math.random() < dt * (1.5 + (1 - this.health / this.maxHealth) * 4)) this.game.effects.drip(this.pos.x + (Math.random() - 0.5) * 0.3, this.pos.y + 0.9, this.pos.z + (Math.random() - 0.5) * 0.3, this.pos.y);
   }
 
   handleGunEvents() {
@@ -531,6 +533,7 @@ export class Bot {
     if (targetH > this.height) { if (!col.overlaps(this.pos.x, this.pos.y + 0.01, this.pos.z, this.radius, 1.79)) this.height = targetH; }
     else this.height = targetH;
     if (this.crouch > 0.5 && this.sliding <= 0) speed *= 0.55;
+    if (this.health < this.maxHealth * 0.45) speed *= 0.72 + 0.28 * this.health / (this.maxHealth * 0.45); // limping
 
     // velocity integration
     if (this.slideCD > 0) this.slideCD -= dt;

@@ -226,7 +226,7 @@ export class Menu {
       this.previews.push(pv);
     }
     pv.holder.clear();
-    const m = buildWeapon(weaponId, skin, false);
+    const m = buildWeapon(weaponId, skin, false, undefined, true);
     const box = new THREE.Box3().setFromObject(m.root);
     const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
     m.root.position.sub(c);
@@ -302,6 +302,7 @@ export class Menu {
         toggle('Invert mouse Y', () => settings.invertY, (v) => { settings.invertY = v; });
         toggle('Toggle aim (instead of hold)', () => settings.toggleAds, (v) => { settings.toggleAds = v; });
         toggle('Damage numbers', () => settings.damageNumbers, (v) => { settings.damageNumbers = v; });
+        toggle('Blut & Verletzungen', () => settings.blood !== false, (v) => { settings.blood = v; });
         break;
       case 'video':
         choice('Graphics quality', [['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH'], ['ultra', 'ULTRA']], () => settings.quality, (v) => { settings.quality = v; });

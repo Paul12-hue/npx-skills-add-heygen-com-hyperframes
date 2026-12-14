@@ -166,6 +166,42 @@ export class HUD {
     if (this.numbers.children.length > 14) this.numbers.firstChild.remove();
   }
 
+  // blood on the lens: splatter near the screen edges that runs down and fades
+  bloodScreen(amount) {
+    const box = $('blood-screen'); if (!box) return;
+    this.bloodList = this.bloodList || [];
+    const n = amount > 40 ? 2 : 1;
+    for (let k = 0; k < n; k++) {
+      const c = document.createElement('canvas'); c.width = c.height = 160;
+      const g = c.getContext('2d');
+      const col = (a) => `rgba(${80 + Math.random() * 35 | 0},${Math.random() * 4 | 0},${Math.random() * 4 | 0},${a * 0.85})`;
+      for (let i = 0; i < 9; i++) { g.fillStyle = col(0.85); g.beginPath(); g.ellipse(80 + (Math.random() - 0.5) * 50, 80 + (Math.random() - 0.5) * 50, 8 + Math.random() * 20, 6 + Math.random() * 16, Math.random() * 3, 0, 6.29); g.fill(); }
+      for (let i = 0; i < 40; i++) { const a = Math.random() * 6.28, d = 30 + Math.random() * 48; g.fillStyle = col(0.8); g.beginPath(); g.arc(80 + Math.cos(a) * d, 80 + Math.sin(a) * d, 1 + Math.random() * 4, 0, 6.29); g.fill(); }
+      for (let i = 0; i < 3; i++) { const x = 60 + Math.random() * 40; g.fillStyle = col(0.75); g.fillRect(x, 80, 2 + Math.random() * 3, 40 + Math.random() * 40); }
+      const side = Math.random();
+      const x = side < 0.5 ? (Math.random() < 0.5 ? -4 + Math.random() * 14 : 78 + Math.random() * 14) : 10 + Math.random() * 80;
+      const y = side < 0.5 ? 10 + Math.random() * 70 : (Math.random() < 0.5 ? -4 + Math.random() * 12 : 72 + Math.random() * 14);
+      const sz = 14 + Math.min(16, amount / 4) + Math.random() * 8;
+      c.style.cssText = `position:absolute;left:${x}%;top:${y}%;width:${sz}vmin;height:${sz}vmin;transform:translate(-50%,-50%) rotate(${Math.random() * 360}deg);opacity:0.9;filter:blur(${0.4 + Math.random() * 0.8}px)`;
+      box.appendChild(c);
+      this.bloodList.push({ el: c, t: 2.2 + amount / 40, y, dy: 0 });
+      if (this.bloodList.length > 8) this.bloodList.shift().el.remove();
+    }
+  }
+
+  updateBloodScreen(dt) {
+    if (!this.bloodList) return;
+    for (let i = this.bloodList.length - 1; i >= 0; i--) {
+      const b = this.bloodList[i];
+      b.t -= dt; b.dy += dt * 1.2;
+      if (b.t <= 0) { b.el.remove(); this.bloodList.splice(i, 1); continue; }
+      b.el.style.opacity = Math.min(0.9, b.t * 0.7);
+      b.el.style.top = `${b.y + b.dy}%`;
+    }
+  }
+
+  clearBloodScreen() { if (this.bloodList) { for (const b of this.bloodList) b.el.remove(); this.bloodList.length = 0; } }
+
   damaged(attacker, amount, info) {
     const el = $('hurt-flash');
     el.style.opacity = Math.min(0.6, 0.15 + amount / 120);
@@ -302,6 +338,8 @@ export class HUD {
     $('hp-fill').className = hp < 35 ? 'low' : '';
     this.lowHealth += ((p.alive && hp < 40 ? (1 - hp / 40) : 0) - this.lowHealth) * Math.min(1, dt * 4);
     $('low-health').style.opacity = this.lowHealth * (0.75 + Math.sin(game.time * 6) * 0.25);
+    this.updateBloodScreen(dt);
+    if (!p.alive && this.bloodList?.length && p.deathTime && game.time - p.deathTime > 3) this.clearBloodScreen();
     const hf = $('hurt-flash'); hf.style.opacity = Math.max(0, parseFloat(hf.style.opacity || 0) - dt * 1.6);
     const heal = $('heal-flash'); heal.style.opacity = Math.max(0, parseFloat(heal.style.opacity || 0) - dt * 1.2);
     // flashbang

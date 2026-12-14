@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { World } from './world.js';
 import { Physics } from './physics.js';
-import { Effects } from './effects.js';
+import { Effects, setBlood } from './effects.js';
 import { Player } from './player.js';
 import { Bot } from './bot.js';
 import { createMode } from './modes.js';
@@ -38,6 +38,8 @@ export class Game {
     this.scene.environmentIntensity = this.world.envIntensity || 1;
     this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 900);
     this.effects = new Effects(this.scene);
+    this.effects.col = this.world.col;
+    setBlood(settings.blood !== false);
     viewmodel.setLighting(this.world.def.theme, this.world.envMap);
     this.physics = new Physics(this, settings.quality);
     this.grenades = [];
@@ -191,6 +193,7 @@ export class Game {
     }
     if (target.isPlayer) {
       this.hud.damaged(attacker, amount, info);
+      if (settings.blood !== false && !info.fall) this.hud.bloodScreen(amount);
       audio.hurt();
       target.punch += 0.012; target.punchYaw += (Math.random() - 0.5) * 0.02;
     } else {
@@ -236,6 +239,10 @@ export class Game {
       victim.model.die();
       const vel = { x: victim.vel.x, y: Math.max(0, victim.vel.y), z: victim.vel.z };
       victim.model.ragdoll = this.physics.ragdoll(victim.model, { ...info, vel, impulse: info.melee ? 90 : info.impulse });
+      if (settings.blood !== false) {
+        const rag = victim.model.ragdoll;
+        this.effects.bloodPool(() => (victim.model.ragdoll === rag && rag ? rag.bodies[1]?.position || rag.bodies[0].position : null), info.head ? 1.0 : 1.25);
+      }
       victim.vel.x = victim.vel.z = 0;
     }
     if (killer && killer.isPlayer) {
@@ -321,18 +328,22 @@ export class Game {
       }
       return;
     }
-    this.effects.explosion(g.pos);
+    const gh = col.raycast(g.pos.x, g.pos.y + 0.3, g.pos.z, 0, -1, 0, 3);
+    this.effects.explosion(g.pos, { big: !!g.big, fuel: !!g.fuel, ground: gh ? gh.y : (g.pos.y < 1.2 ? 0 : undefined), dust: this.world.def?.theme?.dust });
+    if (g.barrel) this.physics.debris(g.pos, g.debris || 'barrel', g.big ? 16 : 10);
+    else this.physics.debris(g.pos, 'grenade', 6);
     audio.explosion(g.pos);
     for (const c of this.combatants) {
       if (!c.alive) continue;
       const tp = { x: c.pos.x, y: c.pos.y + 1.0, z: c.pos.z };
       const d = Math.hypot(tp.x - c0.x, tp.y - c0.y, tp.z - c0.z);
-      if (d > 7.5) continue;
+      const R = g.big ? 9 : 7.5;
+      if (d > R) continue;
       if (!col.lineOfSight(c0, tp) && !col.lineOfSight(c0, { x: tp.x, y: tp.y + 0.7, z: tp.z })) continue;
-      let dmg = 160 * Math.pow(1 - d / 7.5, 1.15) + 10;
+      let dmg = 160 * Math.pow(1 - d / R, 1.15) + 10;
       if (c === g.owner) dmg *= 0.55;
       // knockback
-      const k = (1 - d / 7.5) * 6;
+      const k = (1 - d / R) * (g.big ? 7 : 5);
       c.vel.x += (tp.x - c0.x) / (d || 1) * k; c.vel.z += (tp.z - c0.z) / (d || 1) * k; c.vel.y += k * 0.5;
       this.damage(c, g.owner, dmg, { explosive: true, point: new THREE.Vector3(tp.x, tp.y + 0.3, tp.z) });
     }

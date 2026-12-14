@@ -258,6 +258,7 @@ export class Player {
     const gunMult = this.gun ? this.gun.def.speedMult : 1;
     target *= gunMult * (1 - (1 - ADS_MULT) * this.ads) * (this.stimT > 0 ? 1.12 : 1);
     if (fwdIn < 0 && !this.sprinting) target *= 0.9;
+    if (this.carry) target *= 0.86; // hauling a heavy bag
 
     // --- jumping
     const canJump = this.grounded || this.coyote > 0;

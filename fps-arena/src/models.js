@@ -28,27 +28,152 @@ function cylGeo(r, len, seg = 20) {
   return cylGeoCache.get(k);
 }
 
-function weaponMaterials(def, skinId) {
+// ---- surface maps for firearms (generated once): brushed/machined metal, stippled polymer, varnished walnut grain
+const WTEX = {};
+function canvasTex(size, paint, color = false, repeat = 1) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  paint(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  if (color) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); t.anisotropy = 4;
+  return t;
+}
+// height field -> tangent-space normal map
+function heightToNormal(h, size, strength) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'), img = g.createImageData(size, size);
+  const H = (x, y) => h[((y + size) % size) * size + ((x + size) % size)];
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const dx = (H(x + 1, y) - H(x - 1, y)) * strength, dy = (H(x, y + 1) - H(x, y - 1)) * strength;
+    const l = Math.hypot(dx, dy, 1), i = (y * size + x) * 4;
+    img.data[i] = (-dx / l * 0.5 + 0.5) * 255; img.data[i + 1] = (dy / l * 0.5 + 0.5) * 255; img.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+}
+function weaponTextures() {
+  if (WTEX.ready) return WTEX;
+  const S = 128;
+  // brushed metal: fine streaks along one axis + a few machining marks
+  const hb = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) { let v = Math.random(); for (let x = 0; x < S; x++) { v = v * 0.93 + Math.random() * 0.07; hb[y * S + x] = v * 0.6 + Math.random() * 0.05; } }
+  WTEX.brushN = heightToNormal(hb, S, 1.6);
+  WTEX.brushR = canvasTex(S, (g, n) => { g.fillStyle = '#777'; g.fillRect(0, 0, n, n); for (let i = 0; i < 260; i++) { const v = 90 + Math.random() * 90 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, Math.random() * n, n, 0.5 + Math.random()); } for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(200,200,200,0.35)'; g.beginPath(); g.arc(Math.random() * n, Math.random() * n, 2 + Math.random() * 6, 0, 6.3); g.fill(); } });
+  // stippled polymer grip texture: random bumps
+  const hp = new Float32Array(S * S);
+  for (let i = 0; i < 900; i++) { const cx = Math.random() * S | 0, cy = Math.random() * S | 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const d = dx * dx + dy * dy; if (d <= 4) hp[((cy + dy + S) % S) * S + ((cx + dx + S) % S)] += (1 - d / 5) * 0.5; } }
+  WTEX.polyN = heightToNormal(hp, S, 1.4); WTEX.polyN.repeat.set(3, 3);
+  // walnut: long wavy grain, darker figure lines, lighter rays
+  WTEX.wood = canvasTex(256, (g, n) => {
+    g.fillStyle = '#6b3a1c'; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 90; i++) {
+      const y0 = Math.random() * n, a = 2 + Math.random() * 6, f = 0.01 + Math.random() * 0.03, ph = Math.random() * 6;
+      const l = Math.random() < 0.5 ? `rgba(40,18,6,${0.15 + Math.random() * 0.35})` : `rgba(150,90,45,${0.1 + Math.random() * 0.25})`;
+      g.strokeStyle = l; g.lineWidth = 0.6 + Math.random() * 2.4; g.beginPath();
+      for (let x = 0; x <= n; x += 4) { const y = y0 + Math.sin(x * f + ph) * a + Math.sin(x * f * 3.1 + ph) * a * 0.3; x ? g.lineTo(x, y) : g.moveTo(x, y); }
+      g.stroke();
+    }
+  }, true);
+  const hw = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) hw[y * S + x] = Math.sin(y * 0.9 + Math.sin(x * 0.05) * 4) * 0.15 + Math.random() * 0.05;
+  WTEX.woodN = heightToNormal(hw, S, 1.2);
+  // rubber: fine cross-hatch
+  const hr = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) hr[y * S + x] = ((x + y) % 8 < 2 ? 0.5 : 0) + ((x - y + S) % 8 < 2 ? 0.5 : 0);
+  WTEX.rubberN = heightToNormal(hr, S, 1.4);
+  WTEX.ready = true;
+  return WTEX;
+}
+
+function weaponMaterials(def, skinId, hero = true) {
   const skin = SKINS[skinId] || SKINS.default;
+  const T = weaponTextures();
   const baseColor = skin.color ?? def.color;
-  const grain = makeSurface('noise', 0x808080, { amount: 0.1 }, 0.5);
-  const body = new THREE.MeshStandardMaterial({ color: baseColor, roughness: skin.rough, metalness: skin.metal, normalMap: grain.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) });
-  if (skin.pattern === 'camo') { body.map = makeTexture('camo', baseColor, { size: 128 }); body.color.setHex(0xffffff); }
-  // polymer / anodised parts: slightly lighter than pure black so form reads under IBL
-  const dark = new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.48, metalness: 0.45, normalMap: grain.normalMap, normalScale: new THREE.Vector2(0.5, 0.5) });
-  const metal = new THREE.MeshStandardMaterial({ color: 0x5a5e66, roughness: 0.28, metalness: 0.95 });
-  const accent = new THREE.MeshStandardMaterial({ color: skin.accent ?? 0x2a2d32, roughness: 0.4, metalness: 0.5 });
+  const v2 = (a) => new THREE.Vector2(a, a);
+  // receiver: hard-anodised / Cerakote-coated aluminium with a thin satin clearcoat -> metallic sheen on edges
+  const body = new THREE.MeshPhysicalMaterial({
+    color: baseColor, metalness: Math.max(0.55, skin.metal), roughness: Math.min(0.5, skin.rough * 0.75 + 0.08),
+    normalMap: T.brushN, normalScale: v2(0.25), roughnessMap: T.brushR,
+    clearcoat: skin.pattern === 'camo' ? 0.1 : 0.45, clearcoatRoughness: 0.32, envMapIntensity: 1.3,
+  });
+  if (skin.pattern === 'camo') { body.map = makeTexture('camo', baseColor, { size: 128 }); body.color.setHex(0xffffff); body.metalness = 0.2; }
+  // polymer furniture (grip, handguard, stock, mags): non-metal, stippled, satin
+  const dark = new THREE.MeshPhysicalMaterial({ color: 0x23252a, roughness: 0.58, metalness: 0.0, normalMap: T.polyN, normalScale: v2(0.22), sheen: 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x40444c), envMapIntensity: 1.1 });
+  // barrel, bolt, pins: blued / nitrided steel - fully metallic, polished but slightly blue-black
+  const metal = new THREE.MeshPhysicalMaterial({ color: 0x4c5058, roughness: 0.2, metalness: 1, normalMap: T.brushN, normalScale: v2(0.12), roughnessMap: T.brushR, clearcoat: 0.6, clearcoatRoughness: 0.12, iridescence: 0.08, envMapIntensity: 1.6 });
+  // bright machined steel for bolt carrier, springs, ejector
+  const steel = new THREE.MeshPhysicalMaterial({ color: 0xb4b8be, roughness: 0.16, metalness: 1, normalMap: T.brushN, normalScale: v2(0.15), envMapIntensity: 1.6 });
+  const accent = new THREE.MeshPhysicalMaterial({ color: skin.accent ?? 0x2a2d32, roughness: 0.32, metalness: 0.75, clearcoat: 0.4, clearcoatRoughness: 0.2 });
   if (skin.emissive) { accent.emissive = new THREE.Color(skin.accent); accent.emissiveIntensity = 1.6; }
-  const wood = new THREE.MeshStandardMaterial({ color: skin.color ? baseColor : 0x8a4f26, roughness: 0.6, metalness: 0.05 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x66ccff, roughness: 0.05, metalness: 0.2, emissive: 0x113344, transparent: true, opacity: 0.55 });
+  // oiled walnut with a varnish clearcoat
+  const wood = new THREE.MeshPhysicalMaterial({ map: skin.color ? null : T.wood, color: skin.color ? baseColor : 0xffffff, roughness: 0.48, metalness: 0, normalMap: T.woodN, normalScale: v2(0.3), clearcoat: 0.7, clearcoatRoughness: 0.25 });
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x141517, roughness: 0.92, metalness: 0, normalMap: T.rubberN, normalScale: v2(0.6) });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x5aa8d8, roughness: 0.02, metalness: 0.1, emissive: 0x0b2233, transparent: true, opacity: 0.6, clearcoat: 1, iridescence: 0.6, iridescenceIOR: 1.6 });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xc9a04a, roughness: 0.25, metalness: 1 });
   const red = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
-  return { body, dark, metal, accent, wood, glass, red };
+  // guns held by other characters are small on screen: drop the costly physical layers
+  if (!hero) for (const m of [body, dark, metal, accent, wood, glass]) { m.clearcoat = 0; m.sheen = 0; m.iridescence = 0; }
+  return { body, dark, metal, steel, accent, wood, rubber, glass, brass, red };
+}
+
+// small parts that make a box model read as a real firearm: trigger guard + trigger, cross pins, muzzle device,
+// rubber butt pad, sling swivel, ejection port with a brass case visible inside
+// grip: [y, z] of the pistol grip, w: receiver half-width, butt: [y, z, h] of the stock end, br: barrel radius, md: muzzle device
+const DETAIL = {
+  m4: { grip: [-0.08, 0.06], w: 0.031, butt: [-0.02, 0.365, 0.1], br: 0.012, md: 'bird', port: -0.02 },
+  ak: { grip: [-0.08, 0.06], w: 0.032, butt: [-0.045, 0.38, 0.085], br: 0.012, md: 'brake', port: -0.05 },
+  burst: { grip: [-0.09, -0.05], w: 0.036, butt: [-0.03, 0.29, 0.06], br: 0.014, md: 'bird', port: 0.02 },
+  mp5: { grip: [-0.08, 0.04], w: 0.026, butt: [-0.02, 0.265, 0.08], br: 0.012, md: 'nub', port: -0.16 },
+  vector: { grip: [-0.1, 0.03], w: 0.033, butt: [0.0, 0.31, 0.09], br: 0.012, md: 'nub', port: -0.04 },
+  pump: { grip: [-0.07, 0.08], w: 0.03, butt: [-0.05, 0.4, 0.09], br: 0.018, md: null, port: -0.04 },
+  tac: { grip: [-0.09, 0.08], w: 0.035, butt: [-0.02, 0.4, 0.1], br: 0.02, md: 'brake', port: -0.02 },
+  bolt: { grip: [-0.08, 0.06], w: 0.03, butt: [-0.03, 0.42, 0.1], br: 0.014, md: 'brake', port: null },
+  semi: { grip: [-0.09, 0.06], w: 0.033, butt: [-0.03, 0.44, 0.11], br: 0.014, md: 'brake', port: -0.04 },
+  pistol: { grip: [-0.06, 0.03], w: 0.015, butt: null, br: 0, md: null, port: null, pistol: true },
+  deagle: { grip: [-0.065, 0.03], w: 0.018, butt: null, br: 0, md: null, port: null, pistol: true },
+};
+const DGEO = {};
+function dgeo(k, make) { return DGEO[k] || (DGEO[k] = make()); }
+function addFirearmDetail(root, M, D, muzzleZ, muzzleY, add) {
+  const [gy, gz] = D.grip;
+  const ps = D.pistol ? 0.75 : 1;
+  // trigger guard (half loop in the y-z plane) and a curved trigger blade
+  const guard = dgeo('guard' + ps, () => new THREE.TorusGeometry(0.026 * ps, 0.0035, 6, 18, Math.PI).rotateZ(Math.PI).rotateY(Math.PI / 2));
+  add(root, guard, D.pistol ? M.dark : M.metal, 0, gy + 0.05 * ps, gz - 0.05 * ps);
+  add(root, dgeo('trig', () => new THREE.BoxGeometry(0.006, 0.022, 0.006)), M.steel, 0, gy + 0.045 * ps, gz - 0.045 * ps, 0.35);
+  // receiver cross pins (takedown / pivot) and screws, both sides
+  const pin = dgeo('pin', () => new THREE.CylinderGeometry(0.0045, 0.0045, 0.004, 12).rotateZ(Math.PI / 2));
+  for (const sx of [-1, 1]) {
+    add(root, pin, M.steel, sx * (D.w + 0.001), gy + 0.075 * ps, gz - 0.02);
+    if (!D.pistol) add(root, pin, M.steel, sx * (D.w + 0.001), gy + 0.085, gz - 0.16);
+  }
+  // ejection port: dark recess on the right with a brass case caught inside
+  if (D.port != null) {
+    add(root, dgeo('port', () => new THREE.BoxGeometry(0.003, 0.016, 0.05)), new THREE.MeshBasicMaterial({ color: 0x050505 }), D.w + 0.0015, 0.01, D.port);
+    add(root, dgeo('case', () => new THREE.CylinderGeometry(0.0045, 0.0045, 0.03, 10).rotateX(Math.PI / 2)), M.brass, D.w - 0.002, 0.01, D.port);
+  }
+  // muzzle device
+  if (D.md && D.br) {
+    const r = D.br * 1.55, z = muzzleZ + 0.026;
+    add(root, dgeo('md' + r, () => new THREE.CylinderGeometry(r, r, 0.052, 18).rotateX(Math.PI / 2)), M.metal, 0, muzzleY, z);
+    const slot = new THREE.MeshBasicMaterial({ color: 0x070707 });
+    if (D.md === 'bird') for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 + 0.6; add(root, dgeo('slot' + r, () => new THREE.BoxGeometry(0.003, 0.0035, 0.03)), slot, Math.cos(a) * r, muzzleY + Math.sin(a) * r, z - 0.004, 0, 0, a); }
+    if (D.md === 'brake') for (const zz of [-0.012, 0.004]) for (const sx of [-1, 1]) add(root, dgeo('bslot' + r, () => new THREE.BoxGeometry(0.003, r * 1.2, 0.008)), slot, sx * r, muzzleY, z + zz);
+    add(root, dgeo('bore' + r, () => new THREE.CircleGeometry(D.br * 0.6, 12)), slot, 0, muzzleY, muzzleZ - 0.0005, 0, Math.PI, 0);
+  } else if (D.br) add(root, dgeo('bore' + D.br, () => new THREE.CircleGeometry(D.br * 0.6, 12)), new THREE.MeshBasicMaterial({ color: 0x070707 }), 0, muzzleY, muzzleZ - 0.0005, 0, Math.PI, 0);
+  // rubber butt pad + sling swivel
+  if (D.butt) {
+    const [by, bz, bh] = D.butt;
+    add(root, dgeo('pad' + bh, () => new RoundedBoxGeometry(0.054, bh, 0.016, 2, 0.006)), M.rubber, 0, by, bz + 0.006);
+    add(root, dgeo('swivel', () => new THREE.TorusGeometry(0.011, 0.0022, 6, 14).rotateY(Math.PI / 2)), M.steel, 0, by - bh / 2 - 0.006, bz - 0.06);
+  }
 }
 
 // Build a weapon model. Returns { root, muzzle, parts, sightY, sightZ, mats }
-export function buildWeapon(id, skinId = 'default', withArms = false, armColor = 0x2b2f36) {
+export function buildWeapon(id, skinId = 'default', withArms = false, armColor = 0x2b2f36, hero = withArms) {
   const def = WEAPONS[id];
-  const M = weaponMaterials(def, skinId);
+  const M = weaponMaterials(def, skinId, hero);
   const root = new THREE.Group();
   const parts = {};
   const add = (parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
@@ -95,7 +220,7 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
     holder.add(g);
     root.add(holder);
     root.updateMatrixWorld(true);
-    g.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.castShadow = false; o.receiveShadow = false; } });
+    g.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.envMapIntensity = 1.35; o.castShadow = false; o.receiveShadow = false; } });
     const box = new THREE.Box3().setFromObject(g);
     const local = (o) => new THREE.Box3().setFromObject(o).applyMatrix4(new THREE.Matrix4().copy(root.matrixWorld).invert());
     muzzleZ = box.min.z + 0.01; muzzleY = scan.muzzleY;
@@ -123,7 +248,7 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
       parts.mag = group(root, 0, -0.08, -0.1); B(parts.mag, 0.032, 0.13, 0.065, M.dark, 0, -0.03, 0, -0.15);
       redDot(0.084, -0.078, 0.0, 0.036, 0.03);
       B(root, 0.012, 0.02, 0.1, M.accent, 0.031, 0.0, -0.06);
-      parts.bolt = group(root, 0.032, 0.012, -0.02); B(parts.bolt, 0.008, 0.015, 0.05, M.metal, 0, 0, 0);
+      parts.bolt = group(root, 0.032, 0.012, -0.02); B(parts.bolt, 0.008, 0.015, 0.05, M.steel, 0, 0, 0);
       muzzleZ = -0.74; muzzleY = 0.01; sightY = 0.084; leftHand.set(0, -0.035, -0.36);
       break;
     }
@@ -136,7 +261,7 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
       parts.mag = group(root, 0, -0.07, -0.13);
       B(parts.mag, 0.03, 0.09, 0.07, M.body, 0, -0.03, 0, -0.2); B(parts.mag, 0.03, 0.09, 0.07, M.body, 0, -0.1, -0.04, -0.55);
       B(root, 0.012, 0.03, 0.12, M.accent, 0.032, 0.01, -0.02);
-      parts.bolt = group(root, 0.034, 0.02, -0.05); B(parts.bolt, 0.01, 0.015, 0.03, M.metal, 0, 0, 0);
+      parts.bolt = group(root, 0.034, 0.02, -0.05); B(parts.bolt, 0.01, 0.015, 0.03, M.steel, 0, 0, 0);
       muzzleZ = -0.74; muzzleY = 0.012; sightY = 0.062; leftHand.set(0, -0.04, -0.34);
       break;
     }
@@ -146,7 +271,7 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
       B(root, 0.035, 0.1, 0.045, M.dark, 0, -0.09, -0.05, 0.25);
       parts.mag = group(root, 0, -0.06, 0.12); B(parts.mag, 0.03, 0.11, 0.07, M.dark, 0, -0.04, 0, 0.1);
       redDot(0.122, -0.092, -0.012, 0.042, 0.036);
-      parts.bolt = group(root, 0.036, 0.02, 0.0); B(parts.bolt, 0.008, 0.015, 0.04, M.metal, 0, 0, 0);
+      parts.bolt = group(root, 0.036, 0.02, 0.0); B(parts.bolt, 0.008, 0.015, 0.04, M.steel, 0, 0, 0);
       muzzleZ = -0.56; muzzleY = 0.0; sightY = 0.122; leftHand.set(0, -0.045, -0.3);
       break;
     }
@@ -157,7 +282,7 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
       B(root, 0.034, 0.1, 0.045, M.dark, 0, -0.08, 0.04, 0.3);
       parts.mag = group(root, 0, -0.06, -0.15); B(parts.mag, 0.026, 0.13, 0.05, M.dark, 0, -0.05, -0.02, -0.35);
       B(root, 0.012, 0.035, 0.012, M.dark, 0, 0.055, -0.38); B(root, 0.025, 0.035, 0.02, M.dark, 0, 0.055, 0.02);
-      parts.bolt = group(root, 0, 0.035, -0.24); B(parts.bolt, 0.012, 0.03, 0.02, M.metal, 0, 0, 0);
+      parts.bolt = group(root, 0, 0.035, -0.24); B(parts.bolt, 0.012, 0.03, 0.02, M.steel, 0, 0, 0);
       B(root, 0.01, 0.02, 0.12, M.accent, 0.034, 0.005, -0.1);
       muzzleZ = -0.5; muzzleY = 0.01; sightY = 0.07; leftHand.set(0, -0.04, -0.32);
       break;
@@ -169,7 +294,7 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
       parts.mag = group(root, 0, -0.07, -0.12); B(parts.mag, 0.03, 0.16, 0.05, M.dark, 0, -0.07, 0, -0.05);
       B(root, 0.08, 0.012, 0.3, M.accent, 0, 0.065, -0.1);
       redDot(0.104, -0.115, -0.045, 0.036, 0.03);
-      parts.bolt = group(root, 0.034, 0.04, -0.04); B(parts.bolt, 0.008, 0.02, 0.03, M.metal, 0, 0, 0);
+      parts.bolt = group(root, 0.034, 0.04, -0.04); B(parts.bolt, 0.008, 0.02, 0.03, M.steel, 0, 0, 0);
       muzzleZ = -0.47; muzzleY = 0.03; sightY = 0.104; leftHand.set(0, -0.03, -0.3);
       break;
     }
@@ -193,7 +318,7 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
       parts.mag = group(root, 0, -0.08, -0.12); B(parts.mag, 0.045, 0.12, 0.09, M.dark, 0, -0.04, 0, -0.1);
       B(root, 0.072, 0.012, 0.34, M.accent, 0, 0.055, -0.15);
       redDot(0.096, -0.09, -0.01, 0.036, 0.03);
-      parts.bolt = group(root, 0.037, 0.02, -0.02); B(parts.bolt, 0.008, 0.02, 0.05, M.metal, 0, 0, 0);
+      parts.bolt = group(root, 0.037, 0.02, -0.02); B(parts.bolt, 0.008, 0.02, 0.05, M.steel, 0, 0, 0);
       muzzleZ = -0.66; muzzleY = 0.02; sightY = 0.096; leftHand.set(0, -0.04, -0.34);
       break;
     }
@@ -207,7 +332,7 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
       C(root, 0.024, 0.3, M.dark, 0, 0.085, -0.08, 16); C(root, 0.034, 0.06, M.dark, 0, 0.085, -0.25, 16); C(root, 0.03, 0.05, M.dark, 0, 0.085, 0.09, 16);
       add(root, new THREE.CircleGeometry(0.028, 16), M.glass, 0, 0.085, -0.281, 0, Math.PI, 0);
       B(root, 0.02, 0.03, 0.02, M.dark, 0, 0.05, -0.15); B(root, 0.02, 0.03, 0.02, M.dark, 0, 0.05, 0.0);
-      parts.bolt = group(root, 0.03, 0.02, 0.06); B(parts.bolt, 0.06, 0.012, 0.012, M.metal, 0.03, 0, 0); add(parts.bolt, new THREE.SphereGeometry(0.014, 8, 8), M.metal, 0.065, 0, 0);
+      parts.bolt = group(root, 0.03, 0.02, 0.06); B(parts.bolt, 0.06, 0.012, 0.012, M.steel, 0.03, 0, 0); add(parts.bolt, new THREE.SphereGeometry(0.014, 8, 8), M.metal, 0.065, 0, 0);
       muzzleZ = -1.02; muzzleY = 0.015; sightY = 0.085; leftHand.set(0, -0.04, -0.4); scope = true;
       break;
     }
@@ -220,7 +345,7 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
       C(root, 0.026, 0.28, M.dark, 0, 0.095, -0.1, 16); C(root, 0.034, 0.05, M.accent, 0, 0.095, -0.26, 16);
       add(root, new THREE.CircleGeometry(0.03, 16), M.glass, 0, 0.095, -0.286, 0, Math.PI, 0);
       B(root, 0.02, 0.04, 0.02, M.dark, 0, 0.06, -0.18); B(root, 0.02, 0.04, 0.02, M.dark, 0, 0.06, 0.0);
-      parts.bolt = group(root, 0.036, 0.02, -0.04); B(parts.bolt, 0.008, 0.02, 0.05, M.metal, 0, 0, 0);
+      parts.bolt = group(root, 0.036, 0.02, -0.04); B(parts.bolt, 0.008, 0.02, 0.05, M.steel, 0, 0, 0);
       muzzleZ = -0.88; muzzleY = 0.015; sightY = 0.095; leftHand.set(0, -0.04, -0.38); scope = true;
       break;
     }
@@ -241,6 +366,7 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
     }
     default: B(root, 0.06, 0.08, 0.5, M.body, 0, 0, -0.2);
   }
+  if (!scanned && DETAIL[def.model]) addFirearmDetail(root, M, DETAIL[def.model], muzzleZ, muzzleY, add);
   if (!parts.mag) parts.mag = group(root, 0, -0.08, -0.1);
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, muzzleY, muzzleZ); root.add(muzzle);
   const eject = new THREE.Object3D(); eject.position.set(0.04, 0.03, -0.04); root.add(eject);
@@ -484,25 +610,31 @@ export class CharacterModel {
     this.legYaw = (this.legYaw || 0) + (legYaw - (this.legYaw || 0)) * k;
     // springy hit reaction
     const R = this.react || (this.react = { x: 0, z: 0, vx: 0, vz: 0, h: 0, hv: 0 });
-    for (const [p, v, stiff] of [['x', 'vx', 160], ['z', 'vz', 160], ['h', 'hv', 220]]) {
+    R.k = R.k || 0; R.kv = R.kv || 0;
+    for (const [p, v, stiff] of [['x', 'vx', 160], ['z', 'vz', 160], ['h', 'hv', 220], ['k', 'kv', 60]]) {
       R[v] += (-R[p] * stiff - R[v] * 14) * dt; R[p] += R[v] * dt;
     }
+    const buckle = Math.max(0, R.k);
+    // badly wounded: favour one leg (shorter, quicker step and a dip of the hips), hunch a little
+    const limp = Math.max(0, Math.min(1, ((st.hurt || 0) - 0.45) / 0.4));
     this.kick = Math.max(0, (this.kick || 0) - dt * 9);
     // hips: bob twice per stride, slight sway, sit down on crouch / landing
-    this.hips.position.y = 0.88 - crouch * 0.38 - (st.slide ? 0.12 : 0) - c2 * 0.035 * swing + (st.air ? 0.03 : 0);
+    this.hips.position.y = 0.88 - crouch * 0.38 - (st.slide ? 0.12 : 0) - c2 * 0.035 * swing + (st.air ? 0.03 : 0)
+      - buckle * 0.1 - limp * Math.max(0, Math.sin(this.phase)) * 0.06 * Math.min(1, swing * 3);
     this.hips.position.x = Math.sin(this.phase) * 0.02 * swing;
     this.hips.rotation.y = this.legYaw - Math.sin(this.phase) * 0.12 * swing;
-    this.hips.rotation.z = Math.sin(this.phase) * 0.04 * swing;
+    this.hips.rotation.z = Math.sin(this.phase) * (0.04 + limp * 0.08) * swing;
     // legs
     const airTuck = st.air ? Math.min(1, this.airTime * 3) : 0;
     this.legL.rotation.x = st.slide ? -1.25 : s * 1.05 - crouch * 1.0 - airTuck * 0.5;
-    this.legR.rotation.x = st.slide ? -1.4 : -s * 1.05 - crouch * 1.0 - airTuck * 0.2;
+    this.legR.rotation.x = st.slide ? -1.4 : -s * 1.05 * (1 - limp * 0.55) - crouch * 1.0 - airTuck * 0.2 - buckle * 0.5;
     this.legL.knee.rotation.x = st.slide ? 0.2 : Math.max(0, -Math.sin(this.phase + 0.6)) * 1.25 * swing + crouch * 1.9 + airTuck * 0.9;
-    this.legR.knee.rotation.x = st.slide ? 0.1 : Math.max(0, Math.sin(this.phase + 0.6)) * 1.25 * swing + crouch * 1.9 + airTuck * 0.5;
+    this.legR.knee.rotation.x = st.slide ? 0.1 : Math.max(0, Math.sin(this.phase + 0.6)) * 1.25 * swing * (1 - limp * 0.6) + crouch * 1.9 + airTuck * 0.5 + buckle * 1.1;
+    this.legL.knee.rotation.x += buckle * 0.5;
     this.legL.rotation.z = -0.03; this.legR.rotation.z = 0.03;
     // upper body: counter-rotate so the torso faces the aim, lean into acceleration, breathe
     const breathe = Math.sin(this.t * 1.7) * 0.018;
-    const lean = st.slide ? 0.45 : crouch * 0.25 + Math.max(-0.1, Math.min(0.2, vf * 0.018)) + breathe;
+    const lean = st.slide ? 0.45 : crouch * 0.25 + Math.max(-0.1, Math.min(0.2, vf * 0.018)) + breathe + limp * 0.12 + buckle * 0.25;
     this.upper.rotation.set(lean + R.x + this.kick * 0.04, -this.hips.rotation.y, -vs * 0.012 + R.z, 'YXZ');
     this.aim.rotation.x = st.pitch - lean - R.x * 0.5 + this.kick * 0.12;
     this.aim.rotation.z = st.reloading ? 0.5 : 0;
@@ -514,8 +646,8 @@ export class CharacterModel {
     if (this.flashT > 0) {
       this.flashT -= dt;
       const kf = Math.max(0, this.flashT / 0.12);
-      this.mats.suit.emissive?.setRGB(kf * 0.9, kf * 0.15, kf * 0.1);
-      if (this.skinRig) for (const m of this.skinRig.mats) m.emissive.setRGB(kf * 0.5, kf * 0.08, kf * 0.05);
+      this.mats.suit.emissive?.setRGB(kf * 0.25, kf * 0.03, kf * 0.02);
+      if (this.skinRig) for (const m of this.skinRig.mats) m.emissive.setRGB(kf * 0.15, kf * 0.02, kf * 0.01);
     }
     this.retarget();
   }
@@ -643,6 +775,9 @@ export class CharacterModel {
       R.vz += -side * amt;
     } else R.vx -= amt;
     if (info.head) R.hv -= 9;
+    // a leg hit buckles the knee for a moment; a heavy hit staggers the whole body sideways
+    if (info.part === 'legs') R.kv = (R.kv || 0) + 7;
+    else if (!info.head && Math.random() < 0.35) R.kv = (R.kv || 0) + 3;
   }
 
   fireKick() { this.kick = 1; }

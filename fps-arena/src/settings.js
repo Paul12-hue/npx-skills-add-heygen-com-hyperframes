@@ -28,6 +28,7 @@ const DEFAULTS = {
   showFps: true,
   invertY: false,
   damageNumbers: true,
+  blood: true,
   toggleAds: false,
   touch: { buttonScale: 1, opacity: 0.85, lookSens: 1, aimAssist: true, leftFire: true, helpSeen: false, simple: true, autoFire: true, helpSeen3: false },
   crosshair: { style: 'crossdot', color: '#ffffff', size: 8, gap: 5, thickness: 2, outline: true, dynamic: true },
@@ -53,7 +54,7 @@ try {
 } catch (e) { data = deepMerge(DEFAULTS, {}); }
 
 // the classic rule sets were replaced by missions
-if (!['rescue', 'defuse', 'intel', 'hvt'].includes(data.play.mode)) { data.play.mode = 'rescue'; data.play.limit = 5; }
+if (!['rescue', 'heist', 'sabotage', 'holdout', 'defuse', 'intel', 'hvt'].includes(data.play.mode)) { data.play.mode = 'rescue'; data.play.limit = 5; }
 
 export const settings = data;
 

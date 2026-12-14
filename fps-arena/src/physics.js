@@ -21,7 +21,7 @@ function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++)
 // mass in kg (roughly real), hp: bullets needed to destroy (explosive barrels only), kind: impact sound/effect
 const PROPS = {
   barrel: { mass: 28, kind: 'metal', r: 0.29, h: 0.88 },
-  barrelRed: { mass: 30, kind: 'metal', r: 0.29, h: 0.88, explosive: 70 },
+  barrelRed: { mass: 30, kind: 'metal', r: 0.29, h: 0.88, explosive: 70, blast: 'big', debris: 'barrel', burn: 1.4 },
   crate: { mass: 22, kind: 'wood', w: 0.7, h: 0.7, d: 0.7 },
   cardboard: { mass: 1.6, kind: 'cardboard', w: 0.55, h: 0.4, d: 0.45, soft: true },
   cardboardS: { mass: 0.9, kind: 'cardboard', w: 0.4, h: 0.3, d: 0.34, soft: true },
@@ -31,9 +31,9 @@ const PROPS = {
   bucket: { mass: 1.0, kind: 'plastic', r: 0.15, h: 0.3, soft: true },
   techbox: { mass: 9, kind: 'metal', w: 0.6, h: 0.32, d: 0.42 },
   // scanned-only props (dimensions come from the model)
-  jerrycan: { mass: 9, kind: 'metal', w: 0.35, h: 0.46, d: 0.17, scanOnly: true },
+  jerrycan: { mass: 9, kind: 'metal', w: 0.35, h: 0.46, d: 0.17, scanOnly: true, explosive: 45, blast: 'fuel', debris: 'can', burn: 1.8 },
   tyre: { mass: 9, kind: 'plastic', r: 0.3, h: 0.17, scanOnly: true },
-  propane: { mass: 14, kind: 'metal', r: 0.17, h: 0.55, scanOnly: true },
+  propane: { mass: 14, kind: 'metal', r: 0.17, h: 0.55, scanOnly: true, explosive: 35, blast: 'big', debris: 'tank', burn: 1.1, vent: true },
   pcrate: { mass: 1.4, kind: 'plastic', w: 0.3, h: 0.26, d: 0.41, soft: true, scanOnly: true },
   trashbag: { mass: 3, kind: 'cardboard', w: 0.5, h: 0.55, d: 0.45, soft: true, scanOnly: true },
   ammo: { mass: 4, kind: 'metal', w: 0.09, h: 0.18, d: 0.26, scanOnly: true },
@@ -264,8 +264,11 @@ export class Physics {
   }
 
   resetProps() {
+    this.pending.length = 0;
+    if (this.debrisPool) for (const d of this.debrisPool) if (d.active) { d.active = false; d.mesh.visible = false; this.world.removeBody(d.body); }
     for (const p of this.props) {
       if (!p.alive) { p.alive = true; this.world.addBody(p.body); this.group.add(p.mesh); p.hp = p.P.explosive || 0; }
+      p.burning = false; p.dying = false; p.fire = null;
       p.body.position.copy(p.start.p); p.body.quaternion.copy(p.start.q);
       p.body.velocity.setZero(); p.body.angularVelocity.setZero(); p.body.sleep();
       this.syncMesh(p.mesh, p.body);
@@ -294,9 +297,37 @@ export class Physics {
     if (!prop) return true;
     if (prop.P.explosive && prop.alive) {
       prop.hp -= dmg;
-      if (prop.hp <= 0) this.detonate(prop, shooter, 0.05);
+      if (prop.hp <= 0) this.ignite(prop, shooter);
+      else if (dmg > 0) this.game.effects.emit(hit.point.x, hit.point.y, hit.point.z, 3, { speed: 3, life: 0.3, size: 0.05, colors: [0xffe0a0, 0xffffff], grav: 10, drag: 1 });
     }
     return !prop.P.soft;
+  }
+
+  // a shot-up fuel container catches fire first (burning, venting), then blows. Chain reactions skip the fuse.
+  ignite(prop, owner) {
+    if (prop.burning || prop.dying || !prop.alive) return;
+    prop.burning = true;
+    const fx = this.game.effects;
+    const fire = fx.fire(prop.body.position, { life: 99, size: 0.55, light: true });
+    const fuse = (prop.P.burn || 1.4) * (0.8 + Math.random() * 0.4);
+    prop.fire = fire;
+    let t = 0;
+    this.pending.push({ t: 0, tick: (dt) => {
+      t += dt;
+      if (!prop.alive) { fire.t = Math.min(fire.t, 0.3); return true; }
+      const p = prop.body.position;
+      fire.x = p.x; fire.y = p.y + prop.P.h * 0.35; fire.z = p.z;
+      // a gas tank vents a roaring jet that shoves it around
+      if (prop.P.vent) {
+        prop.body.wakeUp();
+        const up = _cv.set(0, 1, 0); prop.body.quaternion.vmult(up, up);
+        fx.emit(p.x + up.x * 0.3, p.y + up.y * 0.3, p.z + up.z * 0.3, 3, { dir: [up.x, up.y, up.z], spread: 0.25, speed: 7, life: 0.25, size: 0.18, colors: [0xffd080, 0xffa040, 0xbfe0ff], grav: -1, drag: 2 });
+        prop.body.applyForce(_cv2.set(-up.x * 260, -up.y * 120, -up.z * 260), prop.body.position);
+      }
+      if (Math.random() < dt * 6) fx.emit(p.x, p.y + prop.P.h / 2, p.z, 2, { speed: 2, life: 0.4, size: 0.04, colors: [0xffd070], grav: 9, drag: 1, up: 1 });
+      if (t >= fuse) { fire.t = 0.01; this.detonate(prop, owner, 0); return true; }
+      return false;
+    } });
   }
 
   detonate(prop, owner, delay) {
@@ -305,12 +336,85 @@ export class Physics {
     this.pending.push({ t: delay, fn: () => {
       if (!prop.alive) return;
       prop.alive = false;
+      prop.burning = false;
+      if (prop.fire) { prop.fire.t = 0.01; prop.fire = null; }
       this.world.removeBody(prop.body);
       this.group.remove(prop.mesh);
       prop.dying = false;
       const pos = new THREE.Vector3().copy(prop.body.position);
-      this.game.explode({ pos, owner: owner || null, type: 'frag', barrel: true });
+      this.game.explode({ pos, owner: owner || null, type: 'frag', barrel: true, big: prop.P.blast === 'big', fuel: true, debris: prop.P.debris });
     } });
+  }
+
+  // ---------------------------------------------------------------- explosion debris
+  // real rigid-body shards: thrown out of the blast, spinning, bouncing off walls and floors, some trailing smoke
+  initDebris(n) {
+    this.debrisPool = [];
+    const shapes = {
+      plate: this.geo('dbPlate', () => { const g = new THREE.BoxGeometry(0.22, 0.012, 0.16, 3, 1, 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + Math.sin(p.getX(i) * 14) * 0.02 + p.getZ(i) * 0.08); g.computeVertexNormals(); return g; }),
+      shard: this.geo('dbShard', () => new THREE.TetrahedronGeometry(0.07, 0)),
+      ring: this.geo('dbRing', () => new THREE.TorusGeometry(0.16, 0.012, 5, 14, 3.2)),
+    };
+    const mats = [
+      this.mat('dbRed', () => new THREE.MeshStandardMaterial({ color: 0x6b1712, roughness: 0.55, metalness: 0.6 })),
+      this.mat('dbChar', () => new THREE.MeshStandardMaterial({ color: 0x1b1a19, roughness: 0.8, metalness: 0.4 })),
+      this.mat('dbSteel', () => new THREE.MeshStandardMaterial({ color: 0x8a8a86, roughness: 0.35, metalness: 1 })),
+      this.mat('dbHot', () => new THREE.MeshStandardMaterial({ color: 0x2a1a12, emissive: 0xff5a14, emissiveIntensity: 2.2, roughness: 0.7, metalness: 0.5 })),
+    ];
+    this.debrisMats = mats;
+    for (let i = 0; i < n; i++) {
+      const kind = i % 3 === 0 ? 'shard' : i % 5 === 1 ? 'ring' : 'plate';
+      const mesh = new THREE.Mesh(shapes[kind], mats[0]); mesh.visible = false; mesh.castShadow = true;
+      const body = new CANNON.Body({ mass: kind === 'plate' ? 0.7 : 0.35, collisionFilterGroup: G_SMALL, collisionFilterMask: G_STATIC | G_PROP, linearDamping: 0.03, angularDamping: 0.18, allowSleep: true, sleepSpeedLimit: 0.2, sleepTimeLimit: 0.4 });
+      body.addShape(kind === 'plate' ? new CANNON.Box(new CANNON.Vec3(0.11, 0.015, 0.08)) : kind === 'ring' ? new CANNON.Box(new CANNON.Vec3(0.16, 0.03, 0.08)) : new CANNON.Sphere(0.05));
+      const d = { mesh, body, kind, active: false, t: 0, smoke: 0, hot: 0, clanks: 0 };
+      body.addEventListener('collide', (e) => { if (d.clanks < 3 && Math.abs(e.contact.getImpactVelocityAlongNormal()) > 2) { d.clanks++; audio.propHit(body.position, 'metal', 0.35); } });
+      this.group.add(mesh);
+      this.debrisPool.push(d);
+    }
+    this.dbNext = 0;
+  }
+
+  debris(pos, kind = 'barrel', n = 10) {
+    if (!this.debrisPool) this.initDebris(this.quality === 'low' ? 14 : 30);
+    const cam = this.game.camera.position;
+    if ((pos.x - cam.x) ** 2 + (pos.z - cam.z) ** 2 > 3600) return;
+    if (this.quality === 'low') n = Math.ceil(n / 2);
+    const fx = this.game.effects;
+    for (let i = 0; i < n; i++) {
+      const d = this.debrisPool[this.dbNext]; this.dbNext = (this.dbNext + 1) % this.debrisPool.length;
+      if (!d.active) this.world.addBody(d.body);
+      d.active = true; d.t = 7 + Math.random() * 3; d.mesh.visible = true; d.clanks = 0;
+      d.hot = Math.random() < 0.4 ? 2.5 + Math.random() * 2 : 0;
+      d.smoke = kind === 'grenade' ? 0 : Math.random() < 0.5 ? 1.2 + Math.random() : 0;
+      d.mesh.material = d.hot ? this.debrisMats[3] : kind === 'barrel' ? this.debrisMats[i % 2] : kind === 'grenade' ? this.debrisMats[1] : this.debrisMats[i % 3 === 0 ? 1 : 2];
+      const s = kind === 'grenade' ? 0.35 : kind === 'can' ? 0.6 : 0.8 + Math.random() * 0.5;
+      d.mesh.scale.setScalar(s);
+      const b = d.body;
+      // fragments fly out mostly sideways and up; real shrapnel speeds are far higher, but this reads right on screen
+      const a = Math.random() * 6.28, el = 0.15 + Math.random() * 0.9, sp = (kind === 'grenade' ? 9 : 7) + Math.random() * 7;
+      b.position.set(pos.x + Math.cos(a) * 0.2, pos.y + 0.2 + Math.random() * 0.3, pos.z + Math.sin(a) * 0.2);
+      b.quaternion.setFromEuler(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      b.velocity.set(Math.cos(a) * Math.cos(el) * sp, Math.sin(el) * sp + 2, Math.sin(a) * Math.cos(el) * sp);
+      b.angularVelocity.set((Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30);
+      b.wakeUp();
+      void fx;
+    }
+  }
+
+  updateDebris(dt) {
+    if (!this.debrisPool) return;
+    const fx = this.game.effects;
+    for (const d of this.debrisPool) {
+      if (!d.active) continue;
+      d.t -= dt;
+      const p = d.body.position;
+      if (d.t <= 0 || p.y < -60) { d.active = false; d.mesh.visible = false; this.world.removeBody(d.body); continue; }
+      if (d.smoke > 0) { d.smoke -= dt; if (Math.random() < dt * 30) fx.emitSmoke(p.x, p.y, p.z, 1, { size: 0.22, life: 1.1, up: 0.5, speed: 0.15, color: 0x2a2725, alpha: 0.5, grow: 2, jitter: 0.02 }); }
+      if (d.hot > 0) { d.hot -= dt; if (d.hot <= 0) d.mesh.material = this.debrisMats[1]; else if (Math.random() < dt * 12) fx.emit(p.x, p.y, p.z, 1, { speed: 0.5, life: 0.5, size: 0.04, colors: [0xff8a30], grav: -0.5, drag: 1 }); }
+      if (d.t < 1) d.mesh.scale.multiplyScalar(Math.max(0.9, 1 - dt * 3));
+      if (d.body.sleepState !== CANNON.Body.SLEEPING) this.syncMesh(d.mesh, d.body);
+    }
   }
 
   // radial blast impulse (Friedlander-ish falloff) on everything dynamic
@@ -329,9 +433,11 @@ export class Physics {
       if (!p.alive) continue;
       const d = push(p.body);
       if (p.P.explosive && d && d < 4.5) this.detonate(p, owner, 0.12 + Math.random() * 0.25);
+      else if (p.P.explosive && d && d < 7) this.ignite(p, owner);
     }
-    for (const r of this.ragdolls) for (const b of r.bodies) push(b, 0.8);
+    for (const r of this.ragdolls) { r.maxV = Math.max(r.maxV, 9); r.age = 0; for (const b of r.bodies) push(b, 0.45); }
     for (const c of this.casings) if (c.active) push(c.body, 0.3);
+    if (this.debrisPool) for (const d of this.debrisPool) if (d.active) push(d.body, 0.15);
   }
 
   // walking/sliding characters shove light props out of the way
@@ -418,7 +524,11 @@ export class Physics {
 
   // ---------------------------------------------------------------- frame
   update(dt, characters) {
-    for (let i = this.pending.length - 1; i >= 0; i--) { const p = this.pending[i]; p.t -= dt; if (p.t <= 0) { this.pending.splice(i, 1); p.fn(); } }
+    for (let i = this.pending.length - 1; i >= 0; i--) {
+      const p = this.pending[i];
+      if (p.tick) { if (p.tick(dt)) this.pending.splice(i, 1); continue; }
+      p.t -= dt; if (p.t <= 0) { this.pending.splice(i, 1); p.fn(); }
+    }
     if (characters) this.pushByCharacters(characters);
     // no continuous collision detection in cannon: cap speeds so nothing tunnels through thin floors
     for (const b of this.world.bodies) {
@@ -438,7 +548,8 @@ export class Physics {
       if (c.t <= 0 || c.body.position.y < -60) { c.active = false; c.mesh.visible = false; this.world.removeBody(c.body); continue; }
       this.syncMesh(c.mesh, c.body);
     }
-    for (const r of this.ragdolls) r.sync();
+    this.updateDebris(dt);
+    for (const r of this.ragdolls) { r.limit(dt); r.sync(); }
   }
 
   dispose() {
@@ -472,7 +583,11 @@ class Ragdoll {
     this.parts = [];
     this.bodies = [];
     this.constraints = [];
-    const baseVel = info.vel || { x: 0, y: 0, z: 0 };
+    // carry a share of the running speed (the body stumbles on) but never launch it
+    const v0 = info.vel || { x: 0, y: 0, z: 0 };
+    const hs = Math.hypot(v0.x, v0.z), hk = hs > 3.5 ? 3.5 / hs : 1;
+    const baseVel = { x: v0.x * 0.6 * hk, y: Math.min(1.5, v0.y * 0.5), z: v0.z * 0.6 * hk };
+    this.maxV = 4.5; this.age = 0;
     for (const [name, path, c, ext, mass, parent, joint, cone, twist] of PARTS) {
       const grp = path.split('.').reduce((o, k) => o[k], model);
       const rest = { p: grp.position.clone(), q: grp.quaternion.clone() };
@@ -481,7 +596,7 @@ class Ragdoll {
       const wp = center.clone().applyQuaternion(_q).add(_v);
       const body = new CANNON.Body({
         mass, collisionFilterGroup: G_RAG, collisionFilterMask: G_STATIC | G_PROP,
-        linearDamping: 0.08, angularDamping: 0.35, allowSleep: true, sleepSpeedLimit: 0.12, sleepTimeLimit: 0.8,
+        linearDamping: 0.18, angularDamping: 0.6, allowSleep: true, sleepSpeedLimit: 0.15, sleepTimeLimit: 0.6,
       });
       body.addShape(typeof ext === 'number' ? new CANNON.Sphere(ext) : new CANNON.Box(new CANNON.Vec3(...ext)));
       body.position.set(wp.x, wp.y, wp.z);
@@ -533,9 +648,25 @@ class Ragdoll {
     if (info.dir) {
       const idx = info.part === 'head' ? 2 : info.part === 'legs' ? (Math.random() < 0.5 ? 5 : 7) : 1;
       const b = this.bodies[idx];
-      const J = (info.impulse || 60) * (info.part === 'head' ? 0.45 : 1);
+      const J = Math.min(info.explosive ? 120 : 26, 6 + (info.impulse || 40) * 0.16) * (info.part === 'head' ? 0.6 : 1);
       const at = info.point ? toC(info.point) : b.position.clone();
-      b.applyImpulse(new CANNON.Vec3(info.dir.x * J, info.dir.y * J * 0.5 + J * 0.08, info.dir.z * J), at);
+      b.applyImpulse(new CANNON.Vec3(info.dir.x * J, info.dir.y * J * 0.3, info.dir.z * J), at);
+      // knees give way: the pelvis sinks and slightly back, so the body crumples instead of toppling like a plank
+      this.bodies[0].applyImpulse(new CANNON.Vec3(info.dir.x * 4, -10, info.dir.z * 4), this.bodies[0].position);
+      if (info.explosive) this.maxV = 11;
+    }
+  }
+
+  // clamp speeds (penetration recovery after spawning would otherwise fling limbs away);
+  // the limit relaxes from the death moment over the first second
+  limit(dt) {
+    this.age += dt;
+    const lim = this.age < 1.2 ? this.maxV : 9;
+    for (const b of this.bodies) {
+      const v = b.velocity, s = Math.hypot(v.x, v.y, v.z);
+      if (s > lim) v.scale(lim / s, v);
+      const w = b.angularVelocity, a = Math.hypot(w.x, w.y, w.z);
+      if (a > 14) w.scale(14 / a, w);
     }
   }
 
