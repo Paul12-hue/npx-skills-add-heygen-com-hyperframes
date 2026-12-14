@@ -1,4 +1,5 @@
 // Main menu, play setup, loadout, armory, map select, settings and pause screens.
+import { MOBILE } from './device.js';
 import * as THREE from 'three';
 import { settings, saveSettings, resetSettings, KEY_LABELS, keyName } from './settings.js';
 import { WEAPONS, PRIMARIES, SECONDARIES, EQUIPMENT, SKINS, CROSSHAIRS, MODES, DIFFICULTY } from './config.js';
@@ -203,7 +204,7 @@ export class Menu {
     if (!pv) {
       const canvas = $(canvasId);
       const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-      r.setPixelRatio(Math.min(2, window.devicePixelRatio));
+      r.setPixelRatio(MOBILE ? 1 : Math.min(2, window.devicePixelRatio));
       r.setSize(640, 360, false);
       r.outputColorSpace = THREE.SRGBColorSpace;
       r.toneMapping = THREE.ACESFilmicToneMapping;

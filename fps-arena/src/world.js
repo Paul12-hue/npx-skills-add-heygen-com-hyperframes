@@ -1,4 +1,5 @@
 // Builds a playable world (meshes, collision, navigation, sky, lights) from a map description.
+import { MOBILE } from './device.js';
 import * as THREE from 'three';
 import { CollisionWorld } from './collision.js';
 import { NavGrid } from './nav.js';
@@ -429,7 +430,7 @@ export class World {
       if (this.quality === 'ultra' || this.quality === 'high') {
         this.followShadow = true;
         this.shadowExt = this.quality === 'ultra' ? 42 : 36;
-        this.shadowSize = this.quality === 'ultra' ? 4096 : 2048;
+        this.shadowSize = this.quality === 'ultra' && !MOBILE ? 4096 : 2048;
         c.left = -this.shadowExt; c.right = this.shadowExt; c.top = this.shadowExt; c.bottom = -this.shadowExt; c.near = 1; c.far = 320;
         sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.025;
       } else {
@@ -442,7 +443,8 @@ export class World {
     }
     this.group.add(sun, sun.target);
     this.sun = sun;
-    const maxLights = this.quality === 'low' ? 2 : 8;
+    // every point light is evaluated for every lit pixel: keep tablets to a few
+    const maxLights = this.quality === 'low' ? 2 : MOBILE ? 3 : 8;
     for (const l of this.def.lights.slice(0, maxLights)) {
       const pl = new THREE.PointLight(l.color, l.intensity, l.dist, 1.6);
       pl.position.set(l.x, l.y, l.z);

@@ -1,5 +1,6 @@
 // Photo-scanned assets (CC0, Poly Haven) and the rigged soldier: loaded per map before a match starts.
 // Everything degrades gracefully: if a file cannot be loaded the procedural fallback stays in place.
+import { MOBILE } from './device.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { getMaterial } from './textures.js';
@@ -142,6 +143,13 @@ function dataToBlobURL(url) {
 }
 const manager = new THREE.LoadingManager();
 manager.setURLModifier(dataToBlobURL);
+// release each blob (and the base64 text it came from) as soon as the loader has read it
+const baseEnd = manager.itemEnd.bind(manager);
+manager.itemEnd = (url) => {
+  baseEnd(url);
+  if (!url.startsWith('blob:')) return;
+  for (const [k, v] of dataBlobs) if (v === url) { dataBlobs.delete(k); URL.revokeObjectURL(v); break; }
+};
 const loader = new GLTFLoader(manager);
 const imgCache = new Map(); // texture id -> Promise<{d,n,r,avg}>
 const modelCache = new Map(); // model id -> Promise<gltf|null>
@@ -257,7 +265,8 @@ function downscale(img, size) {
 
 function loadTexSet(id, quality) {
   if (imgCache.has(id)) return imgCache.get(id);
-  const res = quality === 'ultra' || quality === 'high' ? 1024 : 512;
+  // 1024 px photo sets cost ~5.6 MB of GPU memory per map; tablets keep 512 px (a quarter)
+  const res = !MOBILE && (quality === 'ultra' || quality === 'high') ? 1024 : 512;
   const p = Promise.all([...['d', 'n', 'r'].map((k) => loadImage(`${BASE}tex/${id}_${k}.webp`)), loadImage(`${BASE}tex/${id}_h.webp`).catch(() => null)]).then(([d, n, r, hgt]) => {
     // average albedo, used to steer a photo toward the colour a material is meant to have
     const c = document.createElement('canvas'); c.width = c.height = 8;
@@ -267,7 +276,7 @@ function loadTexSet(id, quality) {
     let ar = 0, ag = 0, ab = 0;
     for (let i = 0; i < px.length; i += 4) { ar += px[i]; ag += px[i + 1]; ab += px[i + 2]; }
     const avg = new THREE.Color().setRGB(ar / 64 / 255, ag / 64 / 255, ab / 64 / 255, THREE.SRGBColorSpace);
-    return { d: downscale(d, res), n: downscale(n, res), r: downscale(r, Math.min(512, res)), h: hgt, avg, textures: [] };
+    return { d: downscale(d, res), n: downscale(n, res), r: downscale(r, Math.min(512, res)), h: hgt && MOBILE ? downscale(hgt, 256) : hgt, avg, textures: [] };
   }).catch((e) => { console.warn('texture unavailable', id, e); return null; });
   imgCache.set(id, p);
   return p;
@@ -304,7 +313,8 @@ async function applyPhoto(key, quality) {
     m.color.setRGB(clampR(t.r / set.avg.r), clampR(t.g / set.avg.g), clampR(t.b / set.avg.b));
   } else m.color.setRGB(1, 1, 1);
   // real depth: parallax occlusion on ULTRA / HIGH, stronger normal relief everywhere
-  const steps = quality === 'ultra' ? 32 : quality === 'high' ? 18 : 0;
+  // ray-marching every pixel is expensive on tablet GPUs: a short march on ULTRA only
+  const steps = MOBILE ? (quality === 'ultra' ? 10 : 0) : quality === 'ultra' ? 32 : quality === 'high' ? 18 : 0;
   if (set.h && steps && DEPTH[id]) {
     m.pom = { tex: mk(set.h, false), scale: DEPTH[id] / size, fade: quality === 'ultra' ? 30 : 18, steps };
     m.onBeforeCompile = (sh) => pomCompile(sh, m);

@@ -4,7 +4,9 @@
 //  low    – no shadows, no post effects
 //  medium – static shadows, textures without relief maps, no post effects
 //  high   – following sharp shadows, half-resolution GTAO, bloom, grade, SMAA
-//  ultra  – 4096 shadows, full-resolution GTAO, MSAA, bloom, grade, chromatic fringe
+//  ultra  – 4096 shadows, full-resolution GTAO, MSAA, SSR, bloom, grade, chromatic fringe
+// Tablets and phones (device.js) get a lighter budget at every level: lower pixel-ratio caps, 512 px
+// photo textures, no MSAA or SSR, AO only on ULTRA at half resolution, 2048 shadows, three point lights.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -16,6 +18,7 @@ import { SSRPass } from 'three/examples/jsm/postprocessing/SSRPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { settings } from './settings.js';
+import { MOBILE } from './device.js';
 
 // AO only for opaque geometry: skip particles, sprites, transparent meshes, the sky and marked objects
 class SceneAOPass extends GTAOPass {
@@ -131,7 +134,8 @@ export class Graphics {
   basePixelRatio() {
     const dpr = window.devicePixelRatio || 1;
     const q = this.quality;
-    const cap = q === 'ultra' ? 2 : q === 'high' ? 1.75 : q === 'medium' ? 1.25 : 1;
+    // tablets and phones: a retina iPad at 2x renders 5.6 million pixels per pass - far too many for its GPU
+    const cap = MOBILE ? (q === 'ultra' ? 1.5 : q === 'high' ? 1.25 : 1) : q === 'ultra' ? 2 : q === 'high' ? 1.75 : q === 'medium' ? 1.25 : 1;
     const base = Math.min(dpr, cap) * (q === 'low' ? 0.75 : 1);
     return base;
   }
@@ -164,11 +168,11 @@ export class Graphics {
     if (!this.post) { this.applyPixelRatio(); return; }
     const r = this.renderer, q = this.quality;
     const size = r.getDrawingBufferSize(new THREE.Vector2());
-    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: q === 'ultra' ? 4 : 0 });
+    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: q === 'ultra' && !MOBILE ? 4 : 0 });
     const composer = new EffectComposer(r, rt);
     // ULTRA: screen-space reflections on floors, puddles and glossy surfaces (the pass also renders the scene)
     this.ssr = null;
-    if (q === 'ultra') {
+    if (q === 'ultra' && !MOBILE) { // SSR needs several extra full-size buffers: desktop only
       const refl = [];
       scene.traverse((o) => { if (o.userData.reflective) refl.push(o); });
       if (refl.length) {
@@ -180,11 +184,16 @@ export class Graphics {
       }
     }
     if (!this.ssr) composer.addPass(new RenderPass(scene, camera));
-    const ao = new SceneAOPass(scene, camera, size.x, size.y, q === 'ultra' ? 1 : 0.5);
-    ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.6, thickness: 1.2, scale: 1.0, samples: q === 'ultra' ? 16 : 10, distanceFallOff: 1 });
-    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: q === 'ultra' ? 6 : 4, rings: 2, samples: q === 'ultra' ? 16 : 8 });
-    ao.blendIntensity = 1.0;
-    composer.addPass(ao);
+    const big = q === 'ultra' && !MOBILE;
+    // ambient occlusion draws the whole scene a second time: on tablets only on ULTRA
+    let ao = null;
+    if (!(MOBILE && q !== 'ultra')) {
+      ao = new SceneAOPass(scene, camera, size.x, size.y, big ? 1 : 0.5);
+      ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.6, thickness: 1.2, scale: 1.0, samples: big ? 16 : MOBILE ? 8 : 10, distanceFallOff: 1 });
+      ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: big ? 6 : 4, rings: 2, samples: big ? 16 : 8 });
+      ao.blendIntensity = 1.0;
+      composer.addPass(ao);
+    }
     composer.addPass(new ViewmodelPass(this));
     const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.32, 0.55, 1.05);
     composer.addPass(bloom);
@@ -192,7 +201,7 @@ export class Graphics {
     grade.uniforms.fringe.value = q === 'ultra' ? 0.012 : 0.006;
     grade.uniforms.sharp.value = q === 'ultra' ? 0.35 : 0.25;
     composer.addPass(grade);
-    if (q !== 'ultra' || this.ssr) composer.addPass(new SMAAPass(size.x, size.y));
+    if (!big || this.ssr) composer.addPass(new SMAAPass(size.x, size.y));
     composer.addPass(new OutputPass());
     this.composer = composer; this.ao = ao; this.bloom = bloom; this.grade = grade;
     if (this.lookName) this.setLook(this.lookName);

@@ -22,6 +22,9 @@ const KITS = {
 export const FACADE_KIT_IDS = Object.values(KITS).map((k) => k.id);
 const MAP_KIT = { urban: ['apartments', 'apartments'], town: ['apartments', 'apartments'], rooftops: ['apartments', 'factory'] };
 
+// how far beyond the playable bounds a backdrop facade still gets the scanned kit (metres)
+const FACADE_REACH = 14;
+
 function seeded(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
 // a module = several kit nodes kept in their relative layout; parts carry geometry, material and matrix
@@ -157,6 +160,8 @@ export function buildFacades(world) {
       const mx = (fc.p0[0] + fc.p1[0]) / 2 + fc.nx * 1.5, mz = (fc.p0[1] + fc.p1[1]) / 2 + fc.nz * 1.5;
       const facing = (cx - mx) * fc.nx + (cz - mz) * fc.nz > 0;
       if (!inB(mx, mz, 1) && !(facing && !bx.collide)) continue; // faces nobody can see
+      // scanned modules only where a player can get close; distant blocks keep their textured facade box
+      if (!inB(mx, mz, FACADE_REACH)) continue;
       // skip faces pressed against another solid block
       if (world.col.overlaps(mx, bx.min[1] + 1, mz, 0.3, 1)) continue;
       clad(batch, kit, { ...o, nx: fc.nx, nz: fc.nz, y0: bx.min[1], y1: bx.max[1], off: 0.26, ground: bx.min[1] < 0.5 }, rnd, true);

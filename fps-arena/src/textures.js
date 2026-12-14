@@ -207,7 +207,7 @@ const PAINTERS = {
 let TEX_RES = 1024, MAX_ANISO = 8, DETAIL_MAPS = true;
 export function setTextureQuality(quality, maxAniso) {
   const res = quality === 'ultra' ? 1024 : quality === 'low' || quality === 'medium' ? 256 : 512, det = quality !== 'low';
-  if (res !== TEX_RES || det !== DETAIL_MAPS) matCache.clear();
+  if (res !== TEX_RES || det !== DETAIL_MAPS) clearMaterialCache();
   TEX_RES = res; DETAIL_MAPS = det;
   MAX_ANISO = Math.max(1, Math.min(16, maxAniso || 8));
 }
@@ -354,7 +354,14 @@ const DEFS = {
 };
 
 const matCache = new Map();
-export function clearMaterialCache() { matCache.clear(); }
+export function clearMaterialCache() {
+  // free the GPU copies too: otherwise every quality change leaves a full set of textures behind
+  for (const m of matCache.values()) {
+    for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap']) if (m[k] && !m[k].userData?.shared) m[k].dispose();
+    m.dispose();
+  }
+  matCache.clear();
+}
 export function getMaterial(key, quality = 'high') {
   if (matCache.has(key)) return matCache.get(key);
   const d = DEFS[key] || DEFS.concrete;

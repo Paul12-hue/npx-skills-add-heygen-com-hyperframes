@@ -1,4 +1,5 @@
 // Application bootstrap: renderer, menu background, match lifecycle, pointer lock, main loop.
+import { MOBILE } from './device.js';
 import * as THREE from 'three';
 import { settings, saveSettings } from './settings.js';
 import { input } from './input.js';
@@ -22,7 +23,7 @@ const $ = (id) => document.getElementById(id);
 class App {
   constructor() {
     this.canvas = $('gl');
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !MOBILE, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
