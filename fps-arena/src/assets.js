@@ -117,7 +117,32 @@ export function pomCompile(sh, mat) {
   sh.defines.POM_STEPS = P.steps;
 }
 
-const loader = new GLTFLoader();
+// The artifact viewer's Content-Security-Policy refuses fetch() of data: URIs (connect-src allows
+// 'self' and blob: only), and the models ship with their geometry embedded as base64 data URIs.
+// Hand every data: URI to the loader as an equivalent blob: URL instead.
+const dataBlobs = new Map();
+function dataToBlobURL(url) {
+  if (!url.startsWith('data:')) return url;
+  let u = dataBlobs.get(url);
+  if (!u) {
+    const comma = url.indexOf(',');
+    const head = url.slice(5, comma);
+    const type = head.split(';')[0] || 'application/octet-stream';
+    const body = url.slice(comma + 1);
+    let bytes;
+    if (/;base64/i.test(head)) {
+      const bin = atob(body);
+      bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    } else bytes = new TextEncoder().encode(decodeURIComponent(body));
+    u = URL.createObjectURL(new Blob([bytes], { type }));
+    dataBlobs.set(url, u);
+  }
+  return u;
+}
+const manager = new THREE.LoadingManager();
+manager.setURLModifier(dataToBlobURL);
+const loader = new GLTFLoader(manager);
 const imgCache = new Map(); // texture id -> Promise<{d,n,r,avg}>
 const modelCache = new Map(); // model id -> Promise<gltf|null>
 const modelReady = new Map(); // model id -> gltf (sync access)
@@ -156,7 +181,7 @@ export const Assets = {
     if (this._soldierP) return this._soldierP;
     this._soldierP = (async () => {
       try {
-        const gltf = await loader.loadAsync(BASE + 'models/soldier.glb');
+        const gltf = await loader.loadAsync(BASE + 'models/soldier.json');
         const tl = new THREE.TextureLoader();
         const load = (f) => tl.loadAsync(BASE + 'models/' + f).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t; }).catch(() => null);
         const [a, b] = await Promise.all([load('soldier_a.webp'), load('soldier_b.webp')]);
@@ -196,7 +221,7 @@ export const Assets = {
 
 function loadModel(id) {
   if (modelCache.has(id)) return modelCache.get(id);
-  const p = loader.loadAsync(`${BASE}models/${id}/${id}.gltf`).then((g) => {
+  const p = loader.loadAsync(`${BASE}models/${id}/${id}.json`).then((g) => {
     g.scene.traverse((o) => {
       if (!o.isMesh) return;
       const m = o.material;

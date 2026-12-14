@@ -76,7 +76,7 @@ export class Menu {
         <div class="dp-mode">${mode.name.toUpperCase()}</div>
         <div class="dp-meta"><span>${map.name.toUpperCase()}</span><span>${DIFFICULTY[p.difficulty].name.toUpperCase()}</span><span>${p.mode === 'duel' ? 1 : p.bots} BOTS</span><span>${mode.limitLabel.toUpperCase()} ${p.limit}</span></div>
       </div>
-      <div class="dp-go"><span>DEPLOY</span><i>▶</i></div>`;
+      <div class="dp-go"><span>DEPLOY</span><i class="tri"></i></div>`;
     const lo = settings.loadout;
     $('top-info').innerHTML = `<div class="ti"><small>PRIMARY</small><b>${WEAPONS[lo.primary].name.toUpperCase()}</b></div>
       <div class="ti"><small>SECONDARY</small><b>${WEAPONS[lo.secondary].name.toUpperCase()}</b></div>

@@ -444,3 +444,4 @@ body.touch #killfeed { top: 92px; right: auto; left: 50%; transform: translateX(
 .dp-go { justify-content: center; }
 .map-mini span { font-family: var(--cond); font-style: normal; font-weight: 600; letter-spacing: 3px; }
 @media (max-height: 820px) { .nav-item { padding-top: 7px; padding-bottom: 7px; } .nav-item span { font-size: 32px; } .brand b { font-size: 50px; } .topbar { margin-bottom: 3vh; } }
+.dp-go i.tri { width: 0; height: 0; border-left: 10px solid currentColor; border-top: 6px solid transparent; border-bottom: 6px solid transparent; }
