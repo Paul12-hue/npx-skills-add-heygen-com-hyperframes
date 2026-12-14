@@ -29,11 +29,11 @@ const DEFAULTS = {
   invertY: false,
   damageNumbers: true,
   toggleAds: false,
-  touch: { buttonScale: 1, opacity: 0.85, lookSens: 1, aimAssist: true, leftFire: true, helpSeen: false, simple: true, autoFire: true, helpSeen2: false },
+  touch: { buttonScale: 1, opacity: 0.85, lookSens: 1, aimAssist: true, leftFire: true, helpSeen: false, simple: true, autoFire: true, helpSeen3: false },
   crosshair: { style: 'crossdot', color: '#ffffff', size: 8, gap: 5, thickness: 2, outline: true, dynamic: true },
   keys: { ...DEFAULT_KEYS },
   loadout: { primary: 'm4', secondary: 'pistol', equipment: 'frag', skins: {} },
-  play: { mode: 'tdm', difficulty: 'normal', bots: 7, map: 'urban', limit: 30 },
+  play: { mode: 'rescue', difficulty: 'normal', bots: 7, map: 'urban', limit: 30 },
 };
 
 function deepMerge(base, over) {
@@ -51,6 +51,9 @@ try {
   const raw = localStorage.getItem(KEY);
   if (raw) data = deepMerge(DEFAULTS, JSON.parse(raw));
 } catch (e) { data = deepMerge(DEFAULTS, {}); }
+
+// the classic rule sets were replaced by missions
+if (!['rescue', 'defuse', 'intel', 'hvt'].includes(data.play.mode)) { data.play.mode = 'rescue'; data.play.limit = 5; }
 
 export const settings = data;
 

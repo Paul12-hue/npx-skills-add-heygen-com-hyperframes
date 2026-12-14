@@ -77,7 +77,7 @@ export class HUD {
     const hud = game.mode.hud();
     if (hud.zone) {
       const z = hud.zone.pos;
-      g.strokeStyle = hud.zone.state === 'A' ? hex(TEAM_COLORS.A) : hud.zone.state === 'B' ? hex(TEAM_COLORS.B) : hud.zone.state === 'contested' ? '#ffd040' : '#fff';
+      g.strokeStyle = hud.zone.state === 'obj' ? '#ffb84c' : hud.zone.state === 'A' ? hex(TEAM_COLORS.A) : hud.zone.state === 'B' ? hex(TEAM_COLORS.B) : hud.zone.state === 'contested' ? '#ffd040' : '#fff';
       g.lineWidth = 3;
       g.beginPath(); g.arc((z.x - b.minX) * s - px, (z.z - b.minZ) * s - pz, z.r * s, 0, Math.PI * 2); g.stroke();
     }
@@ -270,11 +270,13 @@ export class HUD {
     const el = $('end-screen');
     const won = result.playerWon;
     const draw = result.winner === 'draw';
-    $('end-title').textContent = draw ? 'DRAW' : won ? 'VICTORY' : 'DEFEAT';
+    const mission = !!game.mode.isMission;
+    $('end-title').textContent = mission ? (won ? 'MISSION ERFÜLLT' : 'MISSION GESCHEITERT') : draw ? 'DRAW' : won ? 'VICTORY' : 'DEFEAT';
     $('end-title').className = draw ? '' : won ? 'win' : 'lose';
     const p = game.player;
     let sub = '';
-    if (game.mode.teams && game.mode.id !== 'duel') { const h = game.mode.hud(); sub = `${h.a} — ${h.b}`; }
+    if (mission) sub = result.reason || '';
+    else if (game.mode.teams && game.mode.id !== 'duel') { const h = game.mode.hud(); sub = `${h.a} — ${h.b}`; }
     else if (game.mode.id === 'duel') sub = `${game.mode.rounds.A} — ${game.mode.rounds.B}`;
     else sub = result.winner && result.winner.name ? `${result.winner.name} wins` : '';
     $('end-sub').textContent = sub;
@@ -333,6 +335,7 @@ export class HUD {
     this.drawMinimap(game);
     // score bar
     this.updateScore(game);
+    this.updateObjective(game);
     // damage indicators
     for (let i = this.indList.length - 1; i >= 0; i--) {
       const it = this.indList[i];
@@ -370,6 +373,42 @@ export class HUD {
     }
   }
 
+  // on-screen waypoint for the current mission objective (clamped to the screen edge when off-screen)
+  updateObjective(game) {
+    const el = this._om || (this._om = $('obj-marker'));
+    if (!el) return;
+    const h = game.mode.isMission ? game.mode.hud() : null;
+    const t = h && h.target;
+    if (!t || game.state === 'ended') { el.style.display = 'none'; return; }
+    const cam = game.camera;
+    const v = (this._omV || (this._omV = new THREE.Vector3())).set(t.x, t.y + 1.6, t.z);
+    v.applyMatrix4(cam.matrixWorldInverse);
+    const behind = v.z > 0;
+    v.applyMatrix4(cam.projectionMatrix);
+    let x = v.x, y = v.y;
+    if (behind) { x = -x; y = -y; }
+    // keep clear of the objective panel at the top and the weapon/health panels at the bottom
+    const YT = 0.55, YB = 0.62, XM = 0.9;
+    const off = behind || Math.abs(x) > XM || y > YT || y < -YB;
+    if (off) {
+      const m = Math.max(Math.abs(x) / XM, y > 0 ? y / YT : -y / YB, 1e-3);
+      x /= m; y /= m;
+      if (behind && Math.abs(x) < XM * 0.98) { x = x < 0 ? -XM : XM; }
+    }
+    const W = window.innerWidth, H = window.innerHeight;
+    el.style.display = 'block';
+    el.style.transform = `translate(${((x + 1) / 2 * W).toFixed(1)}px, ${((1 - y) / 2 * H).toFixed(1)}px) translate(-50%, -100%)`;
+    const p = game.player.pos, d = Math.hypot(t.x - p.x, t.y - p.y, t.z - p.z);
+    const label = h.act || (h.text.split(' ')[0] === 'Bring' ? 'ZIEL' : 'ZIEL');
+    const key = `${label}|${Math.round(d)}|${off}|${h.contested}`;
+    if (key !== this._omKey) {
+      this._omKey = key;
+      el.classList.toggle('off', off); el.classList.toggle('contested', !!h.contested);
+      el.querySelector('.om-label').textContent = d < 3 ? '' : (h.where || '').toUpperCase();
+      el.querySelector('.om-dist').textContent = `${Math.round(d)} m`;
+    }
+  }
+
   updateScore(game) {
     const h = game.mode.hud();
     let html = '';
@@ -377,6 +416,12 @@ export class HUD {
       const zone = h.zone ? `<div class="zone ${h.zone.state}">${h.zone.inside ? (h.zone.state === 'contested' ? 'CONTESTED' : h.zone.state === game.player.team ? 'CAPTURING' : 'HOLD THE ZONE') : h.zone.name.toUpperCase()} <small>${Math.ceil(h.zone.t)}s</small></div>` : '';
       html = `<div class="sc-label">${h.label} · ${h.limit}</div><div class="sc-row"><div class="sc a">${h.a}</div><div class="sc-time">${fmtTime(h.time)}</div><div class="sc b">${h.b}</div></div>
         <div class="sc-bars"><div class="bar a"><i style="width:${Math.min(100, h.a / h.limit * 100)}%"></i></div><div class="bar b"><i style="width:${Math.min(100, h.b / h.limit * 100)}%"></i></div></div>${zone}`;
+    } else if (h.type === 'mission') {
+      const lives = Array.from({ length: Math.min(9, game.mode.limit) }, (_, i) => `<i class="${i < h.lives ? 'on' : ''}"></i>`).join('');
+      const bar = h.progress !== null ? `<div class="ms-prog ${h.contested ? 'contested' : ''}"><i style="width:${Math.round(h.progress * 100)}%"></i><span>${h.contested ? 'FEINDE IN DER NÄHE' : h.progress > 0 ? h.act + ' ' + Math.round(h.progress * 100) + '%' : 'BETRITT DIE ZONE'}</span></div>` : '';
+      html = `<div class="sc-label">${h.label} · ZIEL ${h.step}/${h.steps}</div>
+        <div class="ms-row"><div class="ms-lives">${lives}</div><div class="sc-time ${h.time < 30 ? 'urgent' : ''}">${fmtTime(h.time)}</div><div class="ms-kills">${h.a} <small>KILLS</small></div></div>
+        <div class="ms-task"><b>▸</b> ${h.text}<small>${h.where ? ' · ' + h.where.toUpperCase() : ''}</small></div>${bar}`;
     } else if (h.type === 'ffa') {
       html = `<div class="sc-label">${h.label} · ${h.limit}</div><div class="sc-row"><div class="sc a">${h.you}</div><div class="sc-time">${fmtTime(h.time)}</div><div class="sc b">${h.other}</div></div>
         <div class="sc-sub">${h.leaderIsYou ? 'YOU LEAD' : 'LEADER: ' + h.otherName.toUpperCase()} · RANK #${h.rank}</div>`;

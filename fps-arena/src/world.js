@@ -330,7 +330,7 @@ export class World {
       this.group.add(stars); this.disposables.push(sg, sm);
     }
     // exponential fog reads more like real atmosphere than a linear ramp; colour refined in initEnvironment
-    this.fog = this.quality === 'low' ? new THREE.Fog(hor, th.fog[0], th.fog[1]) : new THREE.FogExp2(hor, 1.45 / th.fog[1]);
+    this.fog = this.quality === 'low' ? new THREE.Fog(hor, th.fog[0], th.fog[1]) : new THREE.FogExp2(hor, (th.haze ?? 0.6) / th.fog[1]);
     this.background = hor;
   }
 
@@ -378,7 +378,11 @@ export class World {
           const k = lum > 1e-5 ? target / lum : 1;
           this.sky.material.uniforms.skyScale.value = k;
           skyCopy.material.uniforms.skyScale.value = k;
-          this.fog.color.setRGB(acc.x * k, acc.y * k, acc.z * k, THREE.LinearSRGBColorSpace);
+          // aerial perspective: blue-tinted, slightly richer than the measured horizon (no grey veil)
+          const f = new THREE.Color().setRGB(acc.x * k, acc.y * k, acc.z * k, THREE.LinearSRGBColorSpace);
+          const hsl = f.getHSL({});
+          f.setHSL(hsl.h, Math.min(1, hsl.s * 1.35 + 0.05), hsl.l * 0.92);
+          this.fog.color.copy(f);
           this.background = this.fog.color;
         }
       } catch (e) { /* keep theme fog colour */ }
@@ -395,7 +399,14 @@ export class World {
   update(dt, focus) {
     if (this.physicalSky) this.sky.material.uniforms.time.value += dt;
     updateDetails(dt);
-    if (focus && this.followShadow) this.updateShadow(focus);
+    if (focus && this.followShadow) {
+      // tablets: redraw the shadow map every second frame (it is the most expensive pass after the scene)
+      if (MOBILE && this.sun) {
+        this.shadowTick = (this.shadowTick || 0) ^ 1;
+        this.sun.shadow.autoUpdate = false;
+        if (this.shadowTick) { this.updateShadow(focus); this.sun.shadow.needsUpdate = true; }
+      } else this.updateShadow(focus);
+    }
   }
 
   // keep a tight, texel-snapped shadow frustum around the viewer for crisp shadows
@@ -416,9 +427,11 @@ export class World {
     const th = this.def.theme, b = this.def.bounds;
     const ibl = this.quality !== 'low';
     // with image based lighting the hemisphere light only adds a little coloured fill
-    const hemi = new THREE.HemisphereLight(th.hemi[0], th.hemi[1], th.hemiI * (ibl ? (th.indoor ? 0.95 : 0.42) : 1));
+    const hemi = new THREE.HemisphereLight(th.hemi[0], th.hemi[1], th.hemiI * (ibl ? (th.indoor ? 0.95 : 0.36) : 1));
+    // ceilings and undersides only see light bounced off the ground: brighter bounce so rooms are not black
+    if (ibl && !th.night) hemi.groundColor.multiplyScalar(1.7);
     this.group.add(hemi);
-    const sun = new THREE.DirectionalLight(th.sunColor, th.sunI * (ibl && !th.night ? 1.12 : 1));
+    const sun = new THREE.DirectionalLight(th.sunColor, th.sunI * (ibl && !th.night ? 1.3 : 1));
     const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
     const ext = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + 4;
     sun.position.set(cx + this.sunDir.x * 80, this.sunDir.y * 80 + 10, cz + this.sunDir.z * 80);

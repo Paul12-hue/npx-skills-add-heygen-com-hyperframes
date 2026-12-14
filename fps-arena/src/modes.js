@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { MODES, GUNGAME_ORDER, WEAPONS, TEAM_COLORS } from './config.js';
 import { audio } from './audio.js';
+import { Mission } from './missions.js';
 
 class BaseMode {
   constructor(game, opts) {
@@ -230,6 +231,7 @@ class Hardpoint extends BaseMode {
 }
 
 export function createMode(game, opts) {
+  if (MODES[opts.mode] && MODES[opts.mode].mission) return new Mission(game, opts);
   switch (opts.mode) {
     case 'ffa': return new FFA(game, opts);
     case 'duel': return new Duel(game, opts);

@@ -73,9 +73,9 @@ export class Menu {
     const thumb = this.thumbs[map.id] ? `style="background-image:url(${this.thumbs[map.id]})"` : '';
     $('quick-card').innerHTML = `<div class="dp-thumb" ${thumb}></div>
       <div class="dp-body">
-        <div class="dp-kicker">NEXT DEPLOYMENT</div>
+        <div class="dp-kicker">NÄCHSTER AUFTRAG</div>
         <div class="dp-mode">${mode.name.toUpperCase()}</div>
-        <div class="dp-meta"><span>${map.name.toUpperCase()}</span><span>${DIFFICULTY[p.difficulty].name.toUpperCase()}</span><span>${p.mode === 'duel' ? 1 : p.bots} BOTS</span><span>${mode.limitLabel.toUpperCase()} ${p.limit}</span></div>
+        <div class="dp-meta"><span>${map.name.toUpperCase()}</span><span>${DIFFICULTY[p.difficulty].name.toUpperCase()}</span><span>${p.mode === 'duel' ? 1 : p.bots} BOTS</span><span>${p.limit} ${mode.limitLabel.toUpperCase()}</span></div>
       </div>
       <div class="dp-go"><span>DEPLOY</span><i class="tri"></i></div>`;
     const lo = settings.loadout;
@@ -89,7 +89,8 @@ export class Menu {
     const p = settings.play;
     const ml = $('mode-list'); ml.innerHTML = '';
     for (const m of Object.values(MODES)) {
-      const b = el('button', 'opt' + (p.mode === m.id ? ' on' : ''), `<b>${m.name.toUpperCase()}</b><small>${m.desc}</small>`);
+      if (m.legacy) continue;
+      const b = el('button', 'opt mission' + (p.mode === m.id ? ' on' : ''), `<i class="m-ico">${m.icon || ''}</i><b>${m.name.toUpperCase()}</b><small>${m.desc}</small>`);
       b.onclick = () => { p.mode = m.id; if (!m.limits.includes(p.limit)) p.limit = m.defLimit; audio.ui('click'); this.renderPlay(); };
       ml.appendChild(b);
     }
@@ -109,7 +110,7 @@ export class Menu {
     const mode = MODES[p.mode];
     $('bots-val').textContent = mode.fixedBots ? 1 : p.bots;
     $('bots-minus').disabled = $('bots-plus').disabled = !!mode.fixedBots;
-    $('bots-note').textContent = mode.fixedBots ? 'Duel is always 1v1' : mode.teams ? `${Math.floor((p.bots - 1) / 2) + 1} vs ${p.bots - Math.floor((p.bots - 1) / 2)} (you + allies vs enemies)` : `${p.bots + 1} players, everyone for themselves`;
+    $('bots-note').textContent = mode.mission ? `Dein Trupp: ${Math.max(1, Math.round(p.bots * 0.35)) + 1} · Feinde: ${p.bots - Math.max(1, Math.round(p.bots * 0.35))} (mit Verstärkung)` : mode.fixedBots ? 'Duel is always 1v1' : mode.teams ? `${Math.floor((p.bots - 1) / 2) + 1} vs ${p.bots - Math.floor((p.bots - 1) / 2)} (you + allies vs enemies)` : `${p.bots + 1} players, everyone for themselves`;
     $('limit-label').textContent = mode.limitLabel.toUpperCase();
     const ll = $('limit-list'); ll.innerHTML = '';
     for (const l of mode.limits) {
@@ -118,7 +119,7 @@ export class Menu {
       ll.appendChild(b);
     }
     const map = MAP_LIST.find((m) => m.id === p.map);
-    $('play-summary').innerHTML = `<b>${mode.name}</b> on <b>${map.name}</b> (${map.type}, ${map.size}). ${map.desc}<br>Bots: <b>${DIFFICULTY[p.difficulty].name}</b> — ${diffDesc(p.difficulty)}`;
+    $('play-summary').innerHTML = mode.mission ? `<b>${mode.name}</b> in <b>${map.name}</b> · Zeit ${Math.round(mode.time / 60)} min · ${p.limit} Leben.<br>Gegner: <b>${DIFFICULTY[p.difficulty].name}</b> — ${diffDesc(p.difficulty)}` : `<b>${mode.name}</b> on <b>${map.name}</b> (${map.type}, ${map.size}). ${map.desc}<br>Bots: <b>${DIFFICULTY[p.difficulty].name}</b> — ${diffDesc(p.difficulty)}`;
     saveSettings();
   }
 

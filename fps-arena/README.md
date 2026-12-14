@@ -73,12 +73,21 @@ Wenn ein Browser die Maussperre (Pointer Lock) blockiert, etwa in eingebetteten 
 
 - **Movement:** Sprint, Tactical Sprint, Slide mit Boost, Slide Cancel, Bunny Hopping mit Chain-Bonus, Air Strafing, Momentum, Coyote Time und Jump Buffer, FOV-Kick, Kamera-Bob und Tilt.
 - **11 Waffen:** M4, AK-47, BR-3 Burst, MP5, Vector, Pump Shotgun, Tactical Shotgun, Bolt Sniper, Marksman SR, P9 Pistol, Heavy Pistol. Jede hat eigene Werte für Schaden/Falloff, Feuerrate, Recoil-Muster, Nachladeanimation und synthetisierten Sound. Dazu ADS, Scope, Headshots, Hitmarker, Schadenszahlen und Killfeed.
-- **5 Modi:** Team Deathmatch, Free for All, 1v1 Duel (Best of 5/7/10), Gun Game, Hardpoint.
+- **4 Missionen** statt klassischer Spielmodi. Dein Trupp kämpft gegen die verteidigende Seite, die Verstärkung nachschickt. Du hast 3, 5 oder 9 Leben und ein Zeitlimit:
+  - **Geiselbefreiung:** Die Geisel im Feindgebiet befreien (3 s in der Zone). Danach folgt sie dir per Pfadsuche und muss zur Extraktion. Stirbst du, wartet sie, bis du zurückkommst.
+  - **Bombe entschärfen:** Die Bombe in 7 s entschärfen, bevor der Timer abläuft. Feinde in der Nähe stoppen das Entschärfen.
+  - **Daten sichern:** Zwei Terminals nacheinander hacken, dann zur Extraktion.
+  - **Zielperson ausschalten:** Den Kommandanten (260 HP, bleibt auf seinem Posten) ausschalten, dann zurück zur Extraktion.
+  - Lichtsäule und Bildschirm-Markierung mit Entfernung zeigen das aktuelle Ziel. Das HUD zeigt Aufgabe, Fortschritt, Leben und Zeit. Die Bots verteidigen bzw. greifen das aktuelle Ziel an.
+  - Die alten Regelsätze (TDM, FFA, Duel, Gun Game, Hardpoint) stecken noch im Code (`modes.js`), sind aber im Menü ausgeblendet.
 - **Bot-KI** in den Stufen Easy, Normal, Hard und Expert: Reaktionszeit, Zielfehler mit Tracking, Deckung, Flankieren, Sliden, Ausweichen, Granaten, Hören von Schüssen und Navmesh-Pfadsuche.
 - **6 Maps:** Downtown (Urban), Depot 9 (Warehouse), Training Town (Nuketown-Stil), Dune Outpost (Desert), Helix Labs (Facility), Skyline (Rooftops).
 - **Menü:** filmische Kamerafahrt auf Augenhöhe durch die gewählte Map mit Soldaten im Vordergrund (volle Grafikpipeline), Glas-Panels, schmale Typografie, Deploy-Karte mit Map-Vorschau. Bereiche: Play, Loadout (Waffen, Equipment, Skins, Fadenkreuz), Weapons (Arsenal mit Werten), Map Select, Settings (Sensitivity, FOV 70–120, Grafik, Lautstärke, Fadenkreuz, FPS-Anzeige, Invert Mouse, Keybinds).
 
 ## Code-Struktur (`src/`)
+
+- `missions.js`: Missionsablauf, Geisel (folgt per Navmesh), Ziel-Beacon, Missions-HUD-Daten.
+- `device.js`: erkennt Tablets und Handys und setzt dort ein leichteres Grafikbudget.
 
 | Datei | Inhalt |
 |---|---|

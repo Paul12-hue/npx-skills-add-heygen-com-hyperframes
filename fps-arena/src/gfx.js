@@ -85,10 +85,10 @@ const GradeShader = {
           if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
           vec3 sc = texture2D(tDiffuse, uv).rgb;
           float sl = dot(sc, vec3(0.2126, 0.7152, 0.0722));
-          acc += min(sc, vec3(4.0)) * smoothstep(2.5, 7.0, sl) * decay;
+          acc += min(sc, vec3(4.0)) * smoothstep(2.0, 6.0, sl) * decay;
           decay *= 0.955;
         }
-        c += acc / 32.0 * rays * sunColor * exp(-dist * 2.4);
+        c += acc / 32.0 * rays * sunColor * exp(-dist * 2.0);
       }
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = max(mix(vec3(l), c, saturation), 0.0);
@@ -110,12 +110,12 @@ const GradeShader = {
 };
 
 const LOOKS = {
-  neutral: { exp: 1, sat: 1.1, con: 1.1, vig: 0.3, lift: [0, 0, 0], gain: [1, 1, 1], grain: 0.03, bloom: 0.3 },
-  golden: { exp: 1.05, sat: 1.16, con: 1.16, vig: 0.36, lift: [0.004, 0.012, 0.026], gain: [1.08, 1.0, 0.88], grain: 0.035, bloom: 0.38 },
-  frontier: { exp: 1.0, sat: 0.98, con: 1.12, vig: 0.42, lift: [0.016, 0.01, 0.004], gain: [1.07, 1.0, 0.86], grain: 0.05, bloom: 0.34 },
-  overcast: { exp: 1.0, sat: 0.94, con: 1.1, vig: 0.38, lift: [0.006, 0.01, 0.012], gain: [1.02, 1.0, 0.95], grain: 0.045, bloom: 0.26 },
-  neon: { exp: 1.05, sat: 1.28, con: 1.18, vig: 0.45, lift: [0.006, 0.012, 0.03], gain: [1.06, 0.94, 1.1], grain: 0.045, bloom: 0.55, bloomT: 1.8 },
-  industrial: { exp: 1.0, sat: 0.95, con: 1.14, vig: 0.4, lift: [0.004, 0.01, 0.016], gain: [0.98, 1.0, 1.02], grain: 0.045, bloom: 0.32 },
+  neutral: { exp: 1, sat: 1.16, con: 1.08, vig: 0.22, lift: [0, 0, 0], gain: [1, 1, 1], grain: 0.025, bloom: 0.3 },
+  golden: { exp: 1.0, sat: 1.17, con: 1.1, vig: 0.26, lift: [0.0, 0.006, 0.02], gain: [1.08, 1.0, 0.9], grain: 0.025, bloom: 0.36 },
+  frontier: { exp: 1.0, sat: 1.2, con: 1.1, vig: 0.28, lift: [0.01, 0.006, 0.0], gain: [1.08, 1.0, 0.88], grain: 0.03, bloom: 0.34 },
+  overcast: { exp: 1.0, sat: 1.18, con: 1.08, vig: 0.26, lift: [0.0, 0.008, 0.01], gain: [1.03, 1.02, 0.96], grain: 0.03, bloom: 0.28 },
+  neon: { exp: 1.05, sat: 1.3, con: 1.14, vig: 0.36, lift: [0.006, 0.012, 0.03], gain: [1.06, 0.94, 1.1], grain: 0.035, bloom: 0.55, bloomT: 1.8 },
+  industrial: { exp: 1.0, sat: 1.08, con: 1.12, vig: 0.32, lift: [0.004, 0.008, 0.014], gain: [1.0, 1.0, 1.02], grain: 0.035, bloom: 0.32 },
 };
 const _sv = new THREE.Vector3(), _sp = new THREE.Vector3();
 
@@ -154,9 +154,9 @@ export class Graphics {
     const q = settings.quality;
     const r = this.renderer;
     r.shadowMap.enabled = q !== 'low';
-    // AgX: photographic highlight roll-off (no neon-saturated video-game look)
-    r.toneMapping = THREE.AgXToneMapping;
-    r.toneMappingExposure = (q === 'low' || q === 'medium' ? 1.25 : 1.2) * (this.lookExposure || 1);
+    // Khronos PBR Neutral: true-to-life colours with a soft highlight roll-off (AgX looked grey and flat)
+    r.toneMapping = THREE.NeutralToneMapping;
+    r.toneMappingExposure = (q === 'low' || q === 'medium' ? 1.0 : 0.95) * (this.lookExposure || 1);
     if (q !== this.quality) { this.quality = q; this.resScale = 1; if (this.scene) this.attach(this.scene, this.camera, this.vm); }
     this.applyPixelRatio();
   }
@@ -222,7 +222,7 @@ export class Graphics {
     this.lookName = name;
     const L = LOOKS[name] || LOOKS.neutral;
     this.lookExposure = L.exp;
-    this.renderer.toneMappingExposure = (this.quality === 'low' || this.quality === 'medium' ? 1.25 : 1.2) * L.exp;
+    this.renderer.toneMappingExposure = (this.quality === 'low' || this.quality === 'medium' ? 1.0 : 0.95) * L.exp;
     if (!this.grade) return;
     const u = this.grade.uniforms;
     u.saturation.value = L.sat; u.contrast.value = L.con; u.vignette.value = L.vig;

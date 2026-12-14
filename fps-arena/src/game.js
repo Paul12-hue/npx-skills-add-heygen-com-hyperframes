@@ -68,6 +68,7 @@ export class Game {
 
     for (const c of this.combatants) this.spawn(c);
     this.hud.startMatch(this);
+    this.mode.start?.();
     audio.startAmbient(this.world.def.theme.ambient);
     this._v = new THREE.Vector3();
   }
@@ -77,7 +78,7 @@ export class Game {
   enemiesOf(c) { return this.combatants.filter((o) => o !== c && o.alive && (this.mode.teams ? o.team !== c.team : true)); }
 
   spawn(c) {
-    const sp = this.world.pickSpawn(this.mode.teams ? c.team : 'any', this.enemiesOf(c));
+    const sp = this.mode.spawnPoint?.(c) || this.world.pickSpawn(this.mode.teams ? c.team : 'any', this.enemiesOf(c));
     c.spawn(sp);
     if (this.mode.id === 'gungame') {
       const w = this.mode.weaponFor(c);

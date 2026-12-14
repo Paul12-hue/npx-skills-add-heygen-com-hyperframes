@@ -26,7 +26,7 @@ export function buildMap(id) {
 function urban() {
   const m = new MapBuilder('urban');
   m.bounds = { minX: -38, maxX: 38, minZ: -42, maxZ: 42 };
-  m.theme = { look: 'golden', sky: [0x4f8fd6, 0xe8c9a4], fog: [55, 170], sun: [0.62, 0.36, 0.42], sunColor: 0xffc890, sunI: 3.2, turbidity: 4.5, rayleigh: 1.9, hemi: [0xcfe3ff, 0x6a6258], hemiI: 1.15, ambient: 'city' };
+  m.theme = { look: 'golden', sky: [0x4f8fd6, 0xe8c9a4], fog: [55, 200], sun: [0.62, 0.36, 0.42], sunColor: 0xffc890, sunI: 3.4, turbidity: 2.8, rayleigh: 2.0, hemi: [0xcfe3ff, 0x6a6258], hemiI: 1.15, ambient: 'city' };
   m.box(-40, -1, -44, 40, 0, 44, 'asphalt');
   // sidewalks (visual)
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -226,7 +226,7 @@ function warehouse() {
 function town() {
   const m = new MapBuilder('town');
   m.bounds = { minX: -30, maxX: 30, minZ: -22, maxZ: 22 };
-  m.theme = { look: 'overcast', sky: [0x8aa8c8, 0xd8dde0], fog: [60, 180], sun: [-0.5, 0.62, 0.5], sunColor: 0xffe8cc, sunI: 2.5, clouds: 0.62, turbidity: 5, hemi: [0xdbeaff, 0x5f7a4a], hemiI: 1.2, ambient: 'wind' };
+  m.theme = { look: 'overcast', sky: [0x8aa8c8, 0xd8dde0], fog: [60, 220], sun: [-0.5, 0.62, 0.5], sunColor: 0xfff0d8, sunI: 3.0, clouds: 0.45, turbidity: 2.8, hemi: [0xdbeaff, 0x5f7a4a], hemiI: 1.2, ambient: 'wind' };
   m.box(-32, -1, -24, 32, 0, 24, 'grass');
   m.deco(-12, 0, -22, 12, 0.02, 22, 'asphalt');
   m.deco(-30, 0, -2, 30, 0.02, 2, 'sidewalk');
@@ -297,7 +297,7 @@ function town() {
 function desert() {
   const m = new MapBuilder('desert');
   m.bounds = { minX: -42, maxX: 42, minZ: -42, maxZ: 42 };
-  m.theme = { look: 'frontier', sky: [0x5f9ad0, 0xf0d0a0], fog: [50, 160], sun: [0.7, 0.42, -0.35], sunColor: 0xffcf98, sunI: 3.2, turbidity: 7, rayleigh: 2.2, hemi: [0xfff0d0, 0x9a7a50], hemiI: 1.0, ambient: 'wind' };
+  m.theme = { look: 'frontier', sky: [0x5f9ad0, 0xf0d0a0], fog: [50, 210], sun: [0.7, 0.42, -0.35], sunColor: 0xffd6a8, sunI: 3.4, turbidity: 3.2, rayleigh: 2.2, hemi: [0xfff0d0, 0x9a7a50], hemiI: 1.0, ambient: 'wind' };
   m.box(-44, -1, -44, 44, 0, 44, 'sand');
   // cliffs around
   const cliff = (x0, z0, x1, z1, h) => m.box(x0, 0, z0, x1, h, z1, 'rock');

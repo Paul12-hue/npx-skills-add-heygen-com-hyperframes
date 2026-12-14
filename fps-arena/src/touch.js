@@ -60,7 +60,7 @@ export class TouchControls {
             <div><b>Linker Daumen = Laufen</b>Links auflegen und schieben. Ganz nach vorn = sprinten.</div>
             <div><b>Rechter Daumen = Umsehen</b>Rechts wischen. Sobald ein Gegner im Fadenkreuz ist, <b class="y">schießt du automatisch</b>.</div>
             <div><b>ZIELEN</b>Antippen = durchs Visier schauen (genauer). Nochmal = zurück.</div>
-            <div><b>SPRUNG · DUCKEN</b>Springen und ducken. Ducken beim Sprinten = rutschen.</div>
+            <div><b>SPRUNG · SLIDE</b>Großer Knopf = springen, <b class="y">gedrückt halten = Bunny Hop</b>. SLIDE im Sprint = rutschen, dann SPRUNG = Slide-Jump. Stick über den Rand = Taktik-Sprint.</div>
           </div>
           <p>Nachladen passiert automatisch. Waffe wechseln: kleiner WAFFE-Knopf oder oben auf die Waffe tippen.<br>Mehr Knöpfe (Granate, Messer …): Pause → Settings → Touch → „Einfache Steuerung“ aus.</p>
           <button class="btn primary t-help-ok">LOS GEHT'S</button>
@@ -109,6 +109,11 @@ export class TouchControls {
     this.root.style.setProperty('--to', String(t.opacity));
     this.root.classList.toggle('no-left-fire', !t.leftFire);
     this.root.classList.toggle('simple', !!t.simple);
+    // auto-fire shoots for you: no fire button, the right thumb gets big movement buttons instead
+    const af = !!(t.simple && t.autoFire);
+    this.root.classList.toggle('af', af);
+    const cl = this.root.querySelector('.t-crouch span');
+    if (cl) cl.textContent = af ? 'SLIDE' : 'DUCKEN';
   }
 
   setVisible(v) {
@@ -120,7 +125,7 @@ export class TouchControls {
     else {
       this.applySettings();
       this.resetStick();
-      if (!(settings.touch.simple ? settings.touch.helpSeen2 : settings.touch.helpSeen)) this.showHelp(true);
+      if (!(settings.touch.simple ? settings.touch.helpSeen3 : settings.touch.helpSeen)) this.showHelp(true);
     }
   }
 
@@ -128,7 +133,7 @@ export class TouchControls {
     this.helpEl.style.display = v ? 'flex' : 'none';
     this.helpOpen = v;
     if (v) this.releaseAll();
-    else if (settings.touch.simple ? !settings.touch.helpSeen2 : !settings.touch.helpSeen) { if (settings.touch.simple) settings.touch.helpSeen2 = true; else settings.touch.helpSeen = true; saveSettings(); }
+    else if (settings.touch.simple ? !settings.touch.helpSeen3 : !settings.touch.helpSeen) { if (settings.touch.simple) settings.touch.helpSeen3 = true; else settings.touch.helpSeen = true; saveSettings(); }
   }
 
   releaseAll() {
@@ -254,7 +259,8 @@ export class TouchControls {
     }
     // sprint when pushed (almost) fully forward; past the rim = tactical sprint
     let sp = 0;
-    if (ny < -0.7 && mag > 0.85) sp = mag > 1.35 && !settings.touch.simple ? 2 : 1;
+    const simple = settings.touch.simple;
+    if (ny < -0.7 && mag > (simple ? 0.6 : 0.85)) sp = mag > (simple ? 1.25 : 1.35) ? 2 : 1;
     if (sp) want.add(K.sprint);
     for (const k of this.moveKeys) if (!want.has(k)) release(k);
     for (const k of want) if (!this.moveKeys.has(k)) press(k);

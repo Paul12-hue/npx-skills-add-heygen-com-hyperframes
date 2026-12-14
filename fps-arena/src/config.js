@@ -164,11 +164,15 @@ export const DIFFICULTY = {
 };
 
 export const MODES = {
-  tdm: { id: 'tdm', name: 'Team Deathmatch', short: 'TDM', teams: true, desc: 'Two teams. First team to reach the kill limit wins.', limits: [20, 30, 50, 75], defLimit: 30, limitLabel: 'Kill limit', time: 600 },
-  ffa: { id: 'ffa', name: 'Free For All', short: 'FFA', teams: false, desc: 'Everyone for themselves. First to the kill limit wins.', limits: [10, 15, 20, 30], defLimit: 20, limitLabel: 'Kill limit', time: 600 },
-  duel: { id: 'duel', name: '1v1 Duel', short: 'DUEL', teams: true, desc: 'You versus one bot. Rounds, no respawns. Win the series.', limits: [5, 7, 10], defLimit: 5, limitLabel: 'Best of', time: 0, fixedBots: 1 },
-  gungame: { id: 'gungame', name: 'Gun Game', short: 'GUN GAME', teams: false, desc: 'Every kill gives you the next weapon. Finish the ladder to win.', limits: [11], defLimit: 11, limitLabel: 'Weapons', time: 900 },
-  hardpoint: { id: 'hardpoint', name: 'Hardpoint', short: 'HARDPOINT', teams: true, desc: 'Hold the rotating hill. Score while your team controls it.', limits: [150, 250, 400], defLimit: 250, limitLabel: 'Score limit', time: 900 },
+  rescue: { id: 'rescue', mission: true, icon: 'H', name: 'Geiselbefreiung', short: 'GEISEL', teams: true, desc: 'Eine Geisel wird im Feindgebiet festgehalten. Kämpf dich durch, befreie sie und bring sie lebend zur Extraktion.', limits: [3, 5, 9], defLimit: 5, limitLabel: 'Leben', time: 540 },
+  defuse: { id: 'defuse', mission: true, icon: 'B', name: 'Bombe entschärfen', short: 'BOMBE', teams: true, desc: 'Der Feind hat eine Bombe gelegt. Erreiche sie und entschärfe sie, bevor der Timer abläuft. Feinde in der Nähe stoppen das Entschärfen.', limits: [3, 5, 9], defLimit: 5, limitLabel: 'Leben', time: 300 },
+  intel: { id: 'intel', mission: true, icon: 'D', name: 'Daten sichern', short: 'DATEN', teams: true, desc: 'Hacke zwei feindliche Terminals nacheinander und bring die Daten zur Extraktion.', limits: [3, 5, 9], defLimit: 5, limitLabel: 'Leben', time: 480 },
+  hvt: { id: 'hvt', mission: true, icon: 'K', name: 'Zielperson ausschalten', short: 'ZIELPERSON', teams: true, desc: 'Der feindliche Kommandant verschanzt sich mit seiner Leibwache. Schalte ihn aus und zieh dich zurück.', limits: [3, 5, 9], defLimit: 5, limitLabel: 'Leben', time: 480 },
+  tdm: { legacy: true, id: 'tdm', name: 'Team Deathmatch', short: 'TDM', teams: true, desc: 'Two teams. First team to reach the kill limit wins.', limits: [20, 30, 50, 75], defLimit: 30, limitLabel: 'Kill limit', time: 600 },
+  ffa: { legacy: true, id: 'ffa', name: 'Free For All', short: 'FFA', teams: false, desc: 'Everyone for themselves. First to the kill limit wins.', limits: [10, 15, 20, 30], defLimit: 20, limitLabel: 'Kill limit', time: 600 },
+  duel: { legacy: true, id: 'duel', name: '1v1 Duel', short: 'DUEL', teams: true, desc: 'You versus one bot. Rounds, no respawns. Win the series.', limits: [5, 7, 10], defLimit: 5, limitLabel: 'Best of', time: 0, fixedBots: 1 },
+  gungame: { legacy: true, id: 'gungame', name: 'Gun Game', short: 'GUN GAME', teams: false, desc: 'Every kill gives you the next weapon. Finish the ladder to win.', limits: [11], defLimit: 11, limitLabel: 'Weapons', time: 900 },
+  hardpoint: { legacy: true, id: 'hardpoint', name: 'Hardpoint', short: 'HARDPOINT', teams: true, desc: 'Hold the rotating hill. Score while your team controls it.', limits: [150, 250, 400], defLimit: 250, limitLabel: 'Score limit', time: 900 },
 };
 
 export const BOT_NAMES = [
