@@ -138,28 +138,28 @@ export const CROSSHAIRS = {
 // Bot difficulty profiles
 export const DIFFICULTY = {
   easy: {
-    name: 'Easy', reaction: 1.05, aimError: 12, turnSpeed: 160, headChance: 0.05,
-    burst: [2, 5], burstPause: [0.7, 1.3], strafe: 0.25, useCover: false, flank: false,
+    name: 'Easy', reaction: 1.3, aimError: 16, turnSpeed: 140, headChance: 0.03,
+    burst: [2, 4], burstPause: [0.9, 1.6], strafe: 0.25, useCover: false, flank: false,
     slide: false, jump: 0.0, dodge: false, aggression: 0.35, sprint: false, fov: 100, accuracyGrow: 0.35,
-    damageScale: 0.5, hearing: 18, grenades: 0,
+    damageScale: 0.4, hearing: 18, grenades: 0,
   },
   normal: {
-    name: 'Normal', reaction: 0.72, aimError: 7.6, turnSpeed: 260, headChance: 0.15,
-    burst: [3, 6], burstPause: [0.5, 0.95], strafe: 0.6, useCover: true, flank: false,
+    name: 'Normal', reaction: 0.9, aimError: 10, turnSpeed: 220, headChance: 0.08,
+    burst: [3, 5], burstPause: [0.7, 1.2], strafe: 0.6, useCover: true, flank: false,
     slide: false, jump: 0.05, dodge: false, aggression: 0.55, sprint: true, fov: 115, accuracyGrow: 0.5,
-    damageScale: 0.62, hearing: 28, grenades: 0.1,
+    damageScale: 0.5, hearing: 28, grenades: 0.1,
   },
   hard: {
-    name: 'Hard', reaction: 0.46, aimError: 4.6, turnSpeed: 420, headChance: 0.28,
-    burst: [4, 10], burstPause: [0.3, 0.6], strafe: 0.85, useCover: true, flank: true,
+    name: 'Hard', reaction: 0.6, aimError: 6.2, turnSpeed: 360, headChance: 0.18,
+    burst: [4, 8], burstPause: [0.45, 0.8], strafe: 0.85, useCover: true, flank: true,
     slide: true, jump: 0.15, dodge: false, aggression: 0.75, sprint: true, fov: 130, accuracyGrow: 0.8,
-    damageScale: 0.8, hearing: 38, grenades: 0.25,
+    damageScale: 0.65, hearing: 38, grenades: 0.25,
   },
   expert: {
-    name: 'Expert', reaction: 0.3, aimError: 2.6, turnSpeed: 640, headChance: 0.42,
+    name: 'Expert', reaction: 0.38, aimError: 3.6, turnSpeed: 560, headChance: 0.3,
     burst: [6, 14], burstPause: [0.1, 0.25], strafe: 1.0, useCover: true, flank: true,
     slide: true, jump: 0.3, dodge: true, aggression: 0.95, sprint: true, fov: 150, accuracyGrow: 1.2,
-    damageScale: 0.95, hearing: 50, grenades: 0.4,
+    damageScale: 0.8, hearing: 50, grenades: 0.4,
   },
 };
 
