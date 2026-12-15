@@ -69,7 +69,7 @@ export class TouchControls {
           <h2>STEUERUNG</h2>
           <div class="t-help-grid">
             <div><b>Linker Daumen</b>Irgendwo links auflegen und ziehen = laufen. Ganz nach vorn schieben = <b class="y">Sprinten</b>, über den Rand hinaus = <b class="y">Tactical Sprint</b>.</div>
-            <div><b>Rechter Daumen</b>Irgendwo rechts wischen = umsehen. <b class="y">FEUER</b> halten schießt, und du kannst dabei weiter zielen (Finger ziehen).</div>
+            <div><b>Rechter Daumen</b>Irgendwo rechts wischen = umsehen. Sobald ein Gegner im Fadenkreuz ist, <b class="y">schießt du automatisch</b>.</div>
             <div><b>ZIELEN</b>Einmal tippen = über Visier zielen, nochmal tippen = zurück. Die Zielhilfe hält das Fadenkreuz leicht am Gegner.</div>
             <div><b>DUCKEN</b>Im Sprint tippen = <b class="y">Slide</b>. Während des Slides SPRUNG = Slide Cancel. Nach der Landung sofort wieder SPRUNG = Bunny Hop.</div>
             <div><b>NACHLADEN · WAFFE</b>Magazin wechseln · zwischen Primär- und Sekundärwaffe wechseln (oder oben auf die Waffenanzeige tippen).</div>
@@ -113,7 +113,7 @@ export class TouchControls {
     this.root.classList.toggle('no-left-fire', !t.leftFire);
     this.root.classList.toggle('simple', !!t.simple);
     // auto-fire shoots for you: no fire button, the right thumb gets big movement buttons instead
-    const af = !!(t.simple && t.autoFire);
+    const af = !!t.simple;
     this.root.classList.toggle('af', af);
     const cl = this.root.querySelector('.t-crouch span');
     if (cl) cl.textContent = af ? 'SLIDE' : 'DUCKEN';

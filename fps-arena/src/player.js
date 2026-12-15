@@ -468,10 +468,10 @@ export class Player {
       const idle = this.time - this.lastFireTime;
       if (g.mag === 0 || (idle > 2.2 && g.mag < g.def.mag * 0.35 && !this.autoTarget)) { if (g.startReload()) this.tac = false; }
     }
-    // firing (auto-fire pulls the trigger while an enemy is under the crosshair)
+    // firing (on touch, auto-fire always pulls the trigger while an enemy is under the crosshair: there is no fire button)
     let pressed = input.rawPressed('Mouse0');
     let held = input.rawDown('Mouse0');
-    const auto = simple && settings.touch.autoFire && this.alive ? this.autoFireTarget(dt) : false;
+    const auto = input.touchActive && this.alive ? this.autoFireTarget(dt) : false;
     if (auto && !held) {
       if (g.def.mode === 'auto') { pressed = !this._autoPrev; held = true; this._autoPrev = true; }
       else { pressed = !this._autoPrev; held = pressed; this._autoPrev = !this._autoPrev; }

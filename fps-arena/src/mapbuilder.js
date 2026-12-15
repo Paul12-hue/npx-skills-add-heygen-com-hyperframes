@@ -8,6 +8,7 @@ export class MapBuilder {
     this.spawns = { A: [], B: [] };
     this.hardpoints = [];
     this.buildings = [];
+    this.houses = [];
     this.cars = [];
     this.theme = {};
     this.bounds = null;
@@ -29,6 +30,9 @@ export class MapBuilder {
   b(cx, cz, w, d, h, y = 0, mat = 'concrete', opts) {
     return this.box(cx - w / 2, y, cz - d / 2, cx + w / 2, y + h, cz + d / 2, mat, opts);
   }
+
+  // Architecture for a decorative block (roof, windows, door), built by houses.js
+  house(x0, z0, x1, z1, H, opts = {}) { this.houses.push({ x0, z0, x1, z1, H, ...opts }); }
 
   // Decorative only (no collision)
   deco(x0, y0, z0, x1, y1, z1, mat, shadow = false) { return this.box(x0, y0, z0, x1, y1, z1, mat, { collide: false, shadow }); }
@@ -151,7 +155,7 @@ export class MapBuilder {
         this.stairs(r.x0, r.z0, r.x1, r.z1, r.dir, f * fh, (f + 1) * fh, o.stairMat || 'wood');
       }
     }
-    this.buildings.push({ x0, z0, x1, z1, H, floors, fh, doors, parapet: !!o.parapet });
+    this.buildings.push({ x0, z0, x1, z1, H, floors, fh, doors, parapet: !!o.parapet, win, winW, winH: o.winH || 1.2, sill: o.sill ?? 1.05, wallMat: wm, style: o.style || null });
     return { x0, z0, x1, z1, H };
   }
 
@@ -224,7 +228,7 @@ export class MapBuilder {
 
   build() {
     return {
-      id: this.id, boxes: this.boxes, lights: this.lights, spawns: this.spawns, hardpoints: this.hardpoints, buildings: this.buildings, cars: this.cars,
+      id: this.id, boxes: this.boxes, lights: this.lights, spawns: this.spawns, hardpoints: this.hardpoints, buildings: this.buildings, houses: this.houses, cars: this.cars,
       theme: this.theme, bounds: this.bounds, killY: this.killY,
     };
   }

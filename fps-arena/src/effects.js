@@ -1,5 +1,6 @@
 // Visual effects: particles, tracers, bullet decals, muzzle flashes, explosions.
 import * as THREE from 'three';
+import { bloodTextures, bloodMaterial } from './blood.js';
 
 function radialTexture(inner, outer, size = 64, star = false) {
   const c = document.createElement('canvas'); c.width = c.height = size;
@@ -34,7 +35,6 @@ export function initEffectTextures() {
   TEX.hole = new THREE.CanvasTexture(c); TEX.hole.colorSpace = THREE.SRGBColorSpace;
   // billowy fire/smoke puffs: many soft blobs inside a round falloff (4 variants in a 2x2 atlas-free set)
   TEX.puff = [0, 1, 2, 3].map(() => puffTexture());
-  TEX.blood = { splat: bloodTexture('splat'), spray: bloodTexture('spray'), pool: bloodTexture('pool') };
   // scorch mark: dark burnt centre with sooty ragged rim
   const sc = document.createElement('canvas'); sc.width = sc.height = 128;
   const sg = sc.getContext('2d');
@@ -50,32 +50,6 @@ export function initEffectTextures() {
     sg.beginPath(); sg.moveTo(64 + Math.cos(a) * 18, 64 + Math.sin(a) * 18); sg.lineTo(64 + Math.cos(a) * l, 64 + Math.sin(a) * l); sg.stroke();
   }
   TEX.scorch = new THREE.CanvasTexture(sc); TEX.scorch.colorSpace = THREE.SRGBColorSpace;
-}
-
-// blood: irregular wet splats (alpha + slightly varying dark reds), a directional spray for walls and a round pool
-function bloodTexture(kind) {
-  const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d');
-  const col = (a) => `rgba(${48 + Math.random() * 30 | 0},${Math.random() * 5 | 0},${Math.random() * 5 | 0},${a})`;
-  const blob = (x, y, r, a) => { g.fillStyle = col(a); g.beginPath(); g.ellipse(x, y, r, r * (0.8 + Math.random() * 0.4), Math.random() * 3, 0, 6.29); g.fill(); };
-  if (kind === 'pool') {
-    for (let i = 0; i < 24; i++) { const a = Math.random() * 6.28, r = Math.random() * 26; blob(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 14 + Math.random() * 18, 0.9); }
-  } else if (kind === 'spray') {
-    // impact centre plus droplets and streaks flung outwards in one direction (+x)
-    for (let i = 0; i < 12; i++) blob(36 + Math.random() * 16, 64 + (Math.random() - 0.5) * 22, 7 + Math.random() * 10, 0.92);
-    for (let i = 0; i < 70; i++) {
-      const sp = (Math.random() - 0.5) * 0.9, d = 10 + Math.pow(Math.random(), 0.6) * 80;
-      const x = 40 + Math.cos(sp) * d, y = 64 + Math.sin(sp) * d, r = Math.max(0.8, 6 - d * 0.055) * (0.5 + Math.random());
-      blob(x, y, r, 0.85);
-      if (Math.random() < 0.25) { g.strokeStyle = col(0.7); g.lineWidth = r * 0.8; g.beginPath(); g.moveTo(x - Math.cos(sp) * r * 3, y - Math.sin(sp) * r * 3); g.lineTo(x, y); g.stroke(); }
-    }
-  } else {
-    // round splat with satellite drops
-    for (let i = 0; i < 10; i++) blob(64 + (Math.random() - 0.5) * 22, 64 + (Math.random() - 0.5) * 22, 8 + Math.random() * 12, 0.9);
-    for (let i = 0; i < 40; i++) { const a = Math.random() * 6.28, d = 24 + Math.random() * 36; blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 0.8 + Math.random() * 3, 0.85); }
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  return t;
 }
 
 function puffTexture() {
@@ -192,12 +166,19 @@ export class Effects {
     for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(scg, scm); m.visible = false; scene.add(m); this.scorches.push(m); }
     this.scNext = 0;
     // ---- blood decals (wet: low roughness, lit by the scene) and pools that spread under bodies
+    const BT = bloodTextures();
     this.bloodMats = {};
-    for (const k of ['splat', 'spray', 'pool']) this.bloodMats[k] = new THREE.MeshStandardMaterial({ map: TEX.blood[k], transparent: true, depthWrite: false, roughness: 0.22, metalness: 0, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+    for (const k of ['splat', 'spray', 'pool']) this.bloodMats[k] = BT[k].map((t) => bloodMaterial(t, k === 'pool' ? -4 : -5));
     const bg = new THREE.PlaneGeometry(1, 1);
     this.bloods = [];
-    for (let i = 0; i < 70; i++) { const m = new THREE.Mesh(bg, this.bloodMats.splat); m.visible = false; m.matrixAutoUpdate = false; m.receiveShadow = true; scene.add(m); this.bloods.push(m); }
+    for (let i = 0; i < 70; i++) { const m = new THREE.Mesh(bg, this.bloodMats.splat[0]); m.visible = false; m.matrixAutoUpdate = false; m.receiveShadow = true; scene.add(m); this.bloods.push(m); }
     this.blNext = 0;
+    // runs: drips that creep down a wall below a spray (plane hangs from its top edge)
+    this.runMats = BT.run.map((t) => bloodMaterial(t, -6));
+    const runGeo = new THREE.PlaneGeometry(1, 1); runGeo.translate(0, -0.5, 0);
+    this.runs = [];
+    for (let i = 0; i < 28; i++) { const m = new THREE.Mesh(runGeo, this.runMats[i % 2]); m.visible = false; m.matrixAutoUpdate = false; scene.add(m); this.runs.push({ m, t: 0, dur: 1, len: 0, w: 0, done: true, pos: new THREE.Vector3(), q: new THREE.Quaternion() }); }
+    this.runNext = 0;
     this.pools = [];
     // ---- lingering fires (fuel puddles, burning debris, ignited props before they blow)
     this.fires = [];
@@ -289,12 +270,18 @@ export class Effects {
     // entry mist back toward the shooter, and the heavier exit spray carried forward by the bullet
     this.emitSmoke(x, y, z, head ? 4 : 2, { size: head ? 0.16 : 0.11, life: 0.4, up: 0, speed: 0.8, color: 0x4a0504, alpha: 0.6, grow: 2, jitter: 0.05 });
     this.mist(x, y, z, -dir.x, -dir.y + 0.2, -dir.z, head ? 10 : 6, 2.2, 0.05);
-    this.mist(x, y, z, dir.x, dir.y + 0.1, dir.z, head ? 22 : 14, 5.5, 0.06);
+    this.mist(x, y, z, dir.x, dir.y + 0.1, dir.z, head ? 34 : 20, 6.5, 0.06);
+    this.mist(x, y, z, dir.x * 0.6, dir.y + 0.4, dir.z * 0.6, head ? 10 : 5, 2.5, 0.09); // heavier drops that arc down
     // splatter on whatever is behind them, and drops on the floor below
     const col = this.col;
     if (col) {
       const h = col.raycast(x, y, z, dir.x, dir.y, dir.z, head ? 3.2 : 2.4);
-      if (h && Math.abs(h.normal[1]) < 0.5) this.bloodDecal(h.x, h.y, h.z, h.normal, 'spray', (head ? 1.5 : 1.1) * (1 - h.t / 5), dir);
+      if (h && Math.abs(h.normal[1]) < 0.5) {
+        const sz = (head ? 1.5 : 1.1) * (1 - h.t / 5);
+        this.bloodDecal(h.x, h.y, h.z, h.normal, 'spray', sz, dir);
+        const nr = head ? 3 : 1 + (Math.random() < 0.6 ? 1 : 0);
+        for (let i = 0; i < nr; i++) this.bloodRun(h.x, h.y, h.z, h.normal, sz);
+      }
       const f = col.raycast(x + dir.x * 0.5, y, z + dir.z * 0.5, 0, -1, 0, 2.5);
       if (f && f.normal[1] > 0.5) this.bloodDecal(f.x, f.y, f.z, f.normal, 'splat', 0.45 + Math.random() * 0.3);
     }
@@ -322,7 +309,8 @@ export class Effects {
 
   bloodDecal(x, y, z, n, kind, size, dir) {
     const m = this.bloods[this.blNext]; this.blNext = (this.blNext + 1) % this.bloods.length;
-    m.material = this.bloodMats[kind];
+    const mats = this.bloodMats[kind];
+    m.material = mats[(Math.random() * mats.length) | 0];
     const nv = this._v.set(n[0], n[1], n[2]);
     this._q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nv);
     let ang = Math.random() * 6.28;
@@ -337,6 +325,26 @@ export class Effects {
     this._m.compose(new THREE.Vector3(x + n[0] * 0.006, y + n[1] * 0.006, z + n[2] * 0.006), this._q, new THREE.Vector3(s, s, s));
     m.matrix.copy(this._m); m.visible = true; m.matrixWorldNeedsUpdate = true;
     return m;
+  }
+
+  // a drip running down the wall from somewhere inside a fresh spray
+  bloodRun(x, y, z, n, size) {
+    const r = this.runs[this.runNext]; this.runNext = (this.runNext + 1) % this.runs.length;
+    const N = new THREE.Vector3(n[0], n[1], n[2]).normalize();
+    const up = new THREE.Vector3(0, 1, 0).addScaledVector(N, -N.y).normalize();
+    const side = new THREE.Vector3().crossVectors(up, N);
+    const o = (Math.random() - 0.5) * size * 0.5;
+    r.pos.set(x, y, z).addScaledVector(side, o).addScaledVector(up, (Math.random() - 0.3) * size * 0.15).addScaledVector(N, 0.007);
+    r.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, up, N));
+    r.w = 0.018 + Math.random() * 0.022; r.len = 0.15 + Math.random() * 0.55 * Math.min(1.4, size + 0.3);
+    r.t = 0; r.dur = 1.5 + Math.random() * 3.5; r.done = false;
+    r.m.visible = true;
+    this.setRun(r, 0.02);
+  }
+
+  setRun(r, k) {
+    r.m.matrix.compose(r.pos, r.q, this._v.set(r.w, Math.max(0.01, r.len * k), 1));
+    r.m.matrixWorldNeedsUpdate = true;
   }
 
   // a pool that slowly spreads under a body; `at` is read each frame until it settles
@@ -436,6 +444,13 @@ export class Effects {
   }
 
   update(dt) {
+    for (const r of this.runs) {
+      if (r.done) continue;
+      r.t += dt;
+      const k = Math.min(1, r.t / r.dur);
+      this.setRun(r, 1 - Math.pow(1 - k, 2.2)); // creeps fast at first, then slows as it thins
+      if (k >= 1) r.done = true;
+    }
     // particles
     let k = 0;
     for (let i = 0; i < MAX_P; i++) {
@@ -577,6 +592,7 @@ export class Effects {
     for (const d of this.decals) d.visible = false;
     for (const m of this.scorches) m.visible = false;
     for (const m of this.bloods) m.visible = false;
+    for (const r of this.runs) { r.m.visible = false; r.done = true; }
     this.pools.length = 0;
     for (const f of this.fires) if (f.light) { f.light.fire = null; f.light.l.intensity = 0; }
     this.fires.length = 0;
@@ -592,6 +608,8 @@ export class Effects {
     for (const w of this.waves) this.scene.remove(w.m);
     for (const m of this.scorches) this.scene.remove(m);
     for (const m of this.bloods) this.scene.remove(m);
-    for (const k in this.bloodMats) this.bloodMats[k].dispose();
+    for (const r of this.runs) this.scene.remove(r.m);
+    for (const k in this.bloodMats) for (const m of this.bloodMats[k]) m.dispose();
+    for (const m of this.runMats) m.dispose();
   }
 }

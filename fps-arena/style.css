@@ -448,7 +448,7 @@ body.touch #killfeed { top: 92px; right: auto; left: 50%; transform: translateX(
 .dp-go i.tri { width: 0; height: 0; border-left: 10px solid currentColor; border-top: 6px solid transparent; border-bottom: 6px solid transparent; }
 
 /* auto-fire layout: no fire button, movement under the right thumb */
-#touch.af .t-fire { display: none !important; }
+#touch .t-fire, #touch .t-fireL { display: none !important; } /* touch always auto-fires */
 #touch.af .t-jump { --s: 140px; right: calc(150px * var(--ts)); bottom: calc(62px * var(--ts)); border-color: rgba(240,180,76,0.95) !important; border-width: 3px !important; }
 #touch.af .t-jump svg { width: 46% !important; height: 46% !important; }
 #touch.af .t-crouch { --s: 112px; right: calc(22px * var(--ts)); bottom: calc(176px * var(--ts)); }

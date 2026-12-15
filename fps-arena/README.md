@@ -45,9 +45,9 @@ Auf iPad und anderen Touch-Geräten erscheinen automatisch Bildschirm-Steuerelem
 
 - **Linker Daumen:** laufen. Ganz nach vorn schieben = sprinten.
 - **Rechter Daumen:** wischen = umsehen. Sobald ein Gegner im Fadenkreuz ist, **schießt du automatisch** (Anzeige „AUTO-FEUER“). Nachladen passiert ebenfalls automatisch.
-- **Nur vier große Knöpfe:** FEUER (optional, falls du selbst abdrücken willst), ZIELEN (Visier an/aus), SPRUNG, DUCKEN (im Sprint = rutschen). Dazu ein kleiner WAFFE-Knopf; auch ein Tipp auf die Waffenanzeige wechselt die Waffe.
+- **Kein Feuerknopf mehr:** Geschossen wird immer automatisch, sobald ein Gegner im Fadenkreuz ist. Große Knöpfe: ZIELEN (Visier an/aus), SPRUNG, DUCKEN (im Sprint = rutschen). Dazu ein kleiner WAFFE-Knopf; auch ein Tipp auf die Waffenanzeige wechselt die Waffe.
 
-**Profi-Steuerung:** Settings → TOUCH → „Einfache Steuerung“ ausschalten. Dann gibt es zusätzlich NACHLADEN, GRANATE, MESSER, Scoreboard, einen zweiten Feuerknopf und Tactical Sprint (Stick über den Rand hinaus). Dort lassen sich auch Auto-Feuer, Blick-Empfindlichkeit, Button-Größe, Deckkraft und Zielhilfe einstellen.
+**Profi-Steuerung:** Settings → TOUCH → „Einfache Steuerung“ ausschalten. Dann gibt es zusätzlich NACHLADEN, GRANATE, MESSER, Scoreboard und Tactical Sprint (Stick über den Rand hinaus); geschossen wird auch hier automatisch. Dort lassen sich Blick-Empfindlichkeit, Button-Größe, Deckkraft und Zielhilfe einstellen.
 
 - Tipp: In Safari „Zum Home-Bildschirm“ hinzufügen, dann läuft das Spiel im Vollbild.
 
@@ -56,9 +56,15 @@ Wenn ein Browser die Maussperre (Pointer Lock) blockiert, etwa in eingebetteten 
 ## Grafik & Physik
 
 - **Fotogescannte Welt:** Wände, Böden, Straßen, Ziegel, Putz, Holz, Wellblech, Sand und Gras nutzen echte Foto-Scans mit Farb-, Normal-, Rauheits- und Höhenkarten. **Parallax-Occlusion-Mapping** gibt den Oberflächen echte Tiefe: Fugen, Steine und Bretter liegen räumlich vertieft und verdecken sich je nach Blickwinkel (HIGH/ULTRA).
+- **Echte, unterschiedliche Häuser passend zur Umgebung** (`houses.js`): Die Spielgebäude bekommen Architektur statt Kastenform.
+  - Downtown: Bürohaus mit Steingewänden und Glasvordächern, Mietshaus mit Eisenbalkonen, Klimageräten und Wassertank auf dem Dach, Eckladen „MARKT“ mit gestreiften Markisen und Schild, Kiosk mit Dachschild.
+  - Vorstadt: zwei verschiedene Einfamilienhäuser, eines mit Schiefer-Satteldach, weißen Fensterläden und Kamin, das andere mit Ziegel-Walmdach, grünen Läden und Holzbalkon. Dazu Dachüberstand, Dachrinnen, Fallrohre, Blumenkästen und Vordächer; die Bauernhöfe draußen haben echte Satteldächer, Fenster und Türen.
+  - Wüste: Lehmbau mit herausragenden Holzbalken, Holzstürzen, Gittern vor den Fenstern, Wasserspeiern und Sonnensegeln.
+  - Labore: dunkle Alurahmen, Glas, Metallblenden und Glasvordächer.
+  - Fenster haben Rahmen, Sprossen, Fensterbänke und spiegelndes Glas.
 - **Echte Gebäudefassaden** aus gescannten Fassaden-Bausätzen (Wohnhaus und Fabrik): Fenster mit spiegelndem Glas, Türen, Sockel, Gesimse und Dachkränze.
 - **Gescannte Objekte:** Fässer, Militär- und Holzkisten, Kartons, Mülltonnen, Kanister, Reifen, Gasflaschen, Kunststoffkisten, Müllsäcke, Werkzeug- und Munitionskisten, alle physikalisch beweglich, mit ihren echten Maßen. Dazu Hydranten, Verteilerkästen, Betonbarrieren, Felsen und Büsche; geparkte Autos unter Abdeckplanen.
-- **Realistische Soldaten:** gerigte Soldatenmodelle (Haut-/Knochenanimation). Jeder Soldat sieht anders aus: 5 Tarnmuster pro Team (Blau: Ranger, Multicam, Woodland, Navy, Urban; Rot: Coyote, Black Ops, Wüste, Miliz, Spetsnaz), dazu unterschiedliche Ausrüstung (Rucksack oder Funkgerät mit Antenne, Nachtsichtgerät, Headset, Brusttaschen, Holster), Visierfarbe und Statur. Teamfarbene Armbinden zeigen, wer zu welcher Seite gehört. Die Arme halten die Waffe per Inverser Kinematik; Ragdolls bewegen das echte Skelett.
+- **Realistische Soldaten:** gerigte Soldatenmodelle (Haut-/Knochenanimation). Jeder Soldat sieht anders aus und hebt sich farbig von der Karte ab: 5 Uniformfarben pro Team (dein Team: Kobalt, Arktis, Türkis, Marine, Himmel; Gegner: Rot, Orange, Schwarz-Rot, Signalgelb, Weinrot), dazu ein Kantenlicht in Teamfarbe, dazu unterschiedliche Ausrüstung (Rucksack oder Funkgerät mit Antenne, Nachtsichtgerät, Headset, Brusttaschen, Holster), Visierfarbe und Statur. Teamfarbene Armbinden zeigen, wer zu welcher Seite gehört. Die Arme halten die Waffe per Inverser Kinematik; Ragdolls bewegen das echte Skelett.
 - **Keine Klötzchen-Welt:** Die Levelgeometrie wird als echte abgerundete Körper erzeugt. Putz, Lehm, Sandsäcke, Fels, Dünen und Hügel haben weiche Kanten und eine leicht unebene, organische Oberfläche; Stahl und Holz bleiben scharfkantig. Kisten-Stapel bestehen aus gescannten Holzkisten.
 - **Offene Welt statt Außenwand:** Der Spielbereich endet an einer unsichtbaren Grenze. Dahinter geht die Welt weiter: in der Stadt Ringstraße mit Bordsteinen, Markierungen, geparkten Autos, Häuserblöcken und Skyline; beim Dorf Hügel, Feldwege und Bauernhöfe; in der Wüste Dünen, Felsformationen, Ruinen und Tafelberge.
 - **Filmischer Look:** AgX-Tonemapping, eigene Farbstimmung pro Map (goldene Stunde, staubiges Grenzland, bedeckt, Neon, Industrie), Filmkorn, Vignette und Schärfe.
@@ -68,12 +74,13 @@ Wenn ein Browser die Maussperre (Pointer Lock) blockiert, etwa in eingebetteten 
 - **Grafikstufen** LOW / MEDIUM / HIGH / ULTRA (Settings → Video). Desktop startet auf ULTRA, Tablets auf HIGH. Jede Stufe rendert in voller Bildschirmauflösung (bis 2×, also immer scharf); niedrigere Stufen sparen über kleinere Texturen und weniger Effekte. „Auto quality“ schaltet eine Stufe herunter, wenn das Spiel länger ruckelt.
 - Physikalischer Himmel mit Wolken, bildbasierte Beleuchtung, Nebel, weiche mitlaufende Schatten, Ambient Occlusion, Bloom, Farbkorrektur und Kantenglättung.
 - Detaillierte Oberflächen (Normal- und Rauheitskarten, auf ULTRA in 1024er-Auflösung), Kanten mit abgerundeter Lichtkante, Gebäudefassaden mit Fenstern, Gras und Bäume im Wind, Pfützen.
+- **Echte Umgebungsspiegelungen** (HIGH/ULTRA am Computer): Die Karte selbst wird beim Laden in eine Umgebungskarte aufgenommen. Glas, Autolack, Pfützen und Waffen spiegeln so Häuser, Straßen und Himmel statt nur den Himmel.
 - ULTRA: echte Bildschirmraum-Spiegelungen (SSR) auf Böden, Pfützen, Autolack und Glas; Lichtstrahlen (God Rays), wenn man in Richtung Sonne schaut.
 - Offene Rotpunktvisiere mit leuchtendem Punkt: Beim Zielen sieht man klar durch die Optik.
 - **Echte Starrkörperphysik** (cannon-es, g = 9,81 m/s², reale Massen): Fässer, Kisten, Kartons, Pylonen, Tonnen, Eimer und Dosen lassen sich anschießen, umrennen und wegsprengen. Rote Fässer explodieren und lösen Kettenreaktionen aus.
 - **Ragdolls:** Getroffene Gegner fallen physikalisch korrekt in Schussrichtung, die Waffe fällt ihnen aus der Hand.
 - Granaten prallen und rollen physikalisch, Patronenhülsen fliegen klimpernd auf den Boden.
-- Gegner bewegen sich natürlicher: Schrittzyklus mit Hüftbewegung, Seitwärts- und Rückwärtslaufen, Landen, Atmen, Rückstoß, Nachladen und sichtbare Trefferreaktionen (Kopf schnappt bei Kopfschuss zurück).
+- Gegner bewegen sich natürlicher: Gangzyklus mit Fersenaufsatz und Abrollen, die Füße bleiben am Boden, der Oberkörper neigt sich nach vorn, dreht und wiegt mit, Waffe federt im Schritt. Dazu Hüftbewegung, Seitwärts- und Rückwärtslaufen, Landen, Atmen, Rückstoß, Nachladen und sichtbare Trefferreaktionen (Kopf schnappt bei Kopfschuss zurück).
 
 ## Inhalt
 
@@ -91,9 +98,9 @@ Wenn ein Browser die Maussperre (Pointer Lock) blockiert, etwa in eingebetteten 
   - Lichtsäule und Bildschirm-Markierung mit Entfernung zeigen das aktuelle Ziel. Das HUD zeigt Aufgabe, Fortschritt, Leben und Zeit. Die Bots verteidigen bzw. greifen das aktuelle Ziel an.
   - Die alten Regelsätze (TDM, FFA, Duel, Gun Game, Hardpoint) stecken noch im Code (`modes.js`), sind aber im Menü ausgeblendet.
 - **Explosionen:** Rote Fässer, Benzinkanister und Gasflaschen fangen nach Beschuss Feuer (Gasflaschen schießen mit einem Flammenstrahl umher) und explodieren nach ca. 1–2 s. Zu sehen sind ein Feuerball, der von weiß über orange zu dunkelrot abkühlt und in eine schwarze Rauchsäule übergeht, Funken, Glut, eine Staub-Druckwelle am Boden, ein Brandfleck und brennende Reste. Echte Physik-Trümmer (Bleche, Splitter, glühende Teile mit Rauchspur) fliegen weg und prallen ab. Kettenreaktionen sind möglich.
-- **Treffer und Blut:** Blutnebel an Ein- und Austritt, Spritzer an Wänden dahinter, Tropfen am Boden und Blutlachen unter Gefallenen. Getroffene Gegner zucken, knicken bei Beintreffern ein, humpeln schwer verletzt und bluten. Bei eigenem Schaden spritzt Blut auf den Bildschirm. Alles abschaltbar unter Settings → „Blut & Verletzungen“.
+- **Treffer und Blut:** Blutnebel an Ein- und Austritt, Spritzer an Wänden dahinter (aus einer Dickenkarte gemalt: dünn hellrot, dick dunkel, glänzend nass mit Normal-Map), Blut läuft an Wänden herunter, Einschusswunden bleiben auf der Uniform sichtbar, Tropfen am Boden und Blutlachen unter Gefallenen. Getroffene Gegner zucken, knicken bei Beintreffern ein, humpeln schwer verletzt und bluten. Bei eigenem Schaden spritzt Blut auf den Bildschirm. Alles abschaltbar unter Settings → „Blut & Verletzungen“.
 - **Waffen-Materialien:** eloxiertes Aluminium mit Klarlack und gebürsteter Struktur, brüniertes Stahl-Laufmetall, blanker Stahl am Verschluss, genarbtes Polymer, lackiertes Walnussholz, Gummi-Schaftkappe. Dazu Abzugsbügel, Abzug, Querstifte, Mündungsfeuerdämpfer/-bremse, Auswurffenster mit Hülse und Riemenbügel.
-- **Bot-KI** in den Stufen Easy, Normal, Hard und Expert: Reaktionszeit, Zielfehler mit Tracking, Deckung, Flankieren, Sliden, Ausweichen, Granaten, Hören von Schüssen und Navmesh-Pfadsuche.
+- **Bot-KI** in den Stufen Easy, Normal, Hard und Expert (jetzt deutlich weniger treffsicher: mehr Streuung, besonders bei den ersten Schüssen und im Laufen, und weniger Schaden): Reaktionszeit, Zielfehler mit Tracking, Deckung, Flankieren, Sliden, Ausweichen, Granaten, Hören von Schüssen und Navmesh-Pfadsuche.
 - **6 Maps:** Downtown (Urban), Depot 9 (Warehouse), Training Town (Nuketown-Stil), Dune Outpost (Desert), Helix Labs (Facility), Skyline (Rooftops).
 - **Menü:** filmische Kamerafahrt auf Augenhöhe durch die gewählte Map mit Soldaten im Vordergrund (volle Grafikpipeline), Glas-Panels, schmale Typografie, Deploy-Karte mit Map-Vorschau. Bereiche: Play, Loadout (Waffen, Equipment, Skins, Fadenkreuz), Weapons (Arsenal mit Werten), Map Select, Settings (Sensitivity, FOV 70–120, Grafik, Lautstärke, Fadenkreuz, FPS-Anzeige, Invert Mouse, Keybinds).
 
@@ -115,6 +122,7 @@ Wenn ein Browser die Maussperre (Pointer Lock) blockiert, etwa in eingebetteten 
 | `maps.js`, `mapbuilder.js`, `world.js`, `textures.js` | Maps und Rendering der Welt (abgerundete Geometrie) |
 | `outskirts.js` | Umgebung außerhalb der Spielgrenze |
 | `crates.js`, `cars.js`, `facade.js`, `decor.js`, `assets.js` | Gescannte Kisten, Autos, Fassaden, Straßenmöbel und Asset-Laden |
+| `houses.js`, `blood.js` | Gebäudearchitektur je Umgebung (Dächer, Fenster, Balkone, Markisen); gemalte Blut-Texturen |
 | `modes.js` | Spielmodi |
 | `hud.js`, `menu.js` | Benutzeroberfläche |
 | `audio.js` | Prozedurale WebAudio-Sounds |

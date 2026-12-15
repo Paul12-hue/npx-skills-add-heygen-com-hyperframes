@@ -164,7 +164,10 @@ export class Bot {
     const t = this.target;
     const dist = t ? Math.hypot(t.pos.x - this.pos.x, t.pos.z - this.pos.z) : 10;
     let k = P.aimError * DEG * dist / (1 + this.trackT * P.accuracyGrow);
-    k = Math.max(P.aimError * DEG * dist * 0.28, k);
+    // never becomes a perfect aimbot: even after long tracking the error stays at least half the base value
+    k = Math.max(P.aimError * DEG * dist * 0.5, k);
+    // the first shots after spotting someone are hasty and mostly miss
+    if (this.trackT < 0.8) k *= 1.9 - this.trackT * 1.1;
     if (big) k *= 1.6;
     const tSpeed = t ? Math.hypot(t.vel.x, t.vel.z) : 0;
     k *= 1 + Math.min(1.2, tSpeed / 9) * (t && t.sliding ? 1.3 : 1);
@@ -420,8 +423,10 @@ export class Bot {
     const shots = g.trigger(semi ? press : false, !semi, this.time);
     if (semi && press) this.semiT = 60 / d.rpm + rand(0.04, 0.18) * (P.reaction / 0.3);
     if (shots > 0) {
+      this.burstShots = (this.burstShots || 0) + 1;
       this.fire();
       this.burstLeft--;
+      if (this.burstLeft <= 0) this.burstShots = 0;
       if (this.burstLeft <= 0) this.burstPauseT = rand(P.burstPause[0], P.burstPause[1]) * (d.mode === 'auto' ? 1 : 0.4);
     }
   }
@@ -433,7 +438,8 @@ export class Bot {
     const moving = Math.min(1, this.hspeed() / 6);
     const dist = this.target ? this.distTo(this.target) : 10;
     const adsLike = dist > 7 || d.cls === 'Sniper' ? (d.cls === 'Sniper' ? 1 - moving * 0.5 : 0.75) : 0.25;
-    let spread = d.hipSpread * (1 - adsLike) + d.adsSpread * adsLike + d.moveSpread * moving * 0.4;
+    // bots do not control recoil like a player: extra spread, more when they keep the trigger down
+    let spread = (d.hipSpread * (1 - adsLike) + d.adsSpread * adsLike + d.moveSpread * moving * 0.6) * 1.35 + Math.min(0.03, (this.burstShots || 0) * 0.004);
     if (!this.grounded) spread += d.moveSpread;
     const pellets = d.pellets || 1;
     for (let i = 0; i < pellets; i++) {

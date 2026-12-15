@@ -145,6 +145,7 @@ export class Game {
       if (part === 'head') dmg *= def.headMult; else if (part === 'legs') dmg *= 0.85;
       if (!shooter.isPlayer) dmg *= shooter.P.damageScale;
       this.effects.bodyHit(end.x, end.y, end.z, dir, part === 'head');
+      if (settings.blood !== false && victim.model && victim.model.addWound) victim.model.addWound(origin, dir, bestT + 0.6, part === 'head');
       this.damage(victim, shooter, dmg, { head: part === 'head', part, weapon: def.id, dir, point: end, impulse: def.damage[0] * (def.pellets ? 0.35 : 1) * (def.cls === 'Sniper' ? 1.3 : 1) + 25 });
     } else if (wh && !propHit) {
       const kind = surfaceKind(wh.box.mat);

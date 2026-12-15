@@ -44,6 +44,8 @@ function urban() {
     doors: [{ side: 'w', at: 8 }, { side: 's', at: 4 }, { side: 'e', at: 12, floor: 0 }],
     windows: { w: [3, 13], s: [9, 13], n: [4, 8, 12], e: [5] },
     stair: { side: 'e', at: 1.4, len: 5.4, dir: '+z' },
+    // downtown office: stone window surrounds, glass entrance canopies, plant on the flat roof
+    style: { canopy: 'glass', ac: 0.15, rollerBox: false },
   });
   m.b(14, -22, 2.5, 1, 1.0, 0, 'woodDark'); // desks
   m.b(19, -14, 1, 3, 1.0, 0, 'woodDark');
@@ -62,6 +64,8 @@ function urban() {
     floors: 1, fh: 4, wallMat: 'plasterBlue', floorMat: 'tile', winW: 2.4, winH: 1.6, sill: 0.9,
     doors: [{ side: 'e', at: 7, w: 2 }, { side: 's', at: 9, w: 2 }, { side: 'n', at: 4 }],
     windows: { e: [2.5, 11.5], s: [3, 14.5], n: [10, 14] },
+    // corner grocery: aluminium shopfront, striped awnings and a sign band
+    style: { roofAccess: true, frame: 'alu', rollerBox: false, ac: 0, canopy: null, shop: { sides: ['e', 's'], text: 'MARKT', bg: '#1f5a3a', fg: '#f4f0e0', awning: ['#2f7a4a', '#f2efe6'] } },
   });
   // parapet with gap for stairs
   m.box(-28, 4.3, -24, -10, 5.0, -23.7, 'plasterBlue');
@@ -89,6 +93,8 @@ function urban() {
     doors: [{ side: 'e', at: 7 }, { side: 'n', at: 4 }, { side: 'w', at: 10, floor: 0 }],
     windows: { e: [3, 11], n: [9, 13], s: [4, 8, 12], w: [4] },
     stair: { side: 'w', at: 1.4, len: 5.4, dir: '+z' },
+    // tenement: iron balconies, AC units, water tank on the roof
+    style: { waterTank: true, ac: 0.45, balconies: [{ side: 's', at: 4 }, { side: 's', at: 12 }] },
   });
   m.b(-15, 20, 2.5, 1, 1.0, 0, 'woodDark');
   m.b(-18, 13, 1, 2.5, 1.0, 3.4, 'woodDark');
@@ -99,7 +105,8 @@ function urban() {
   m.car(-14, 34, 'z', 'carYellow');
 
   // SE: parking lot + kiosk
-  m.building(16, 28, 24, 34, { floors: 1, fh: 3.2, wallMat: 'plasterWhite', floorMat: 'tile', doors: [{ side: 'n', at: 4, w: 2 }], windows: { w: [3], e: [3] } });
+  m.building(16, 28, 24, 34, { floors: 1, fh: 3.2, wallMat: 'plasterWhite', floorMat: 'tile', doors: [{ side: 'n', at: 4, w: 2 }], windows: { w: [3], e: [3] },
+    style: { rollerBox: false, ac: 0, canopy: null, shop: { sides: ['n'], text: 'KIOSK', bg: '#c8302a', fg: '#fff4d8', awning: ['#c8302a', '#f4efe4'], signY: 3.6, awningDoors: true } } });
   m.car(14, 12, 'z', 'carRed'); m.car(19, 12, 'z', 'carBlue'); m.car(29, 12.6, 'z', 'carWhite');
   m.car(24, 21, 'x', 'carYellow'); m.car(13, 21.5, 'x', 'carWhite');
   m.barrier(10, 17, 32, 17.5, 0.5, 'paintYellow');
@@ -244,6 +251,10 @@ function town() {
       doors: [{ side: front, at: 3 }, { side: back, at: 2.6 }, { side: 'n', at: 6 }],
       windows: { [front]: [7.5, 10], s: [3, 9], n: [10] },
       stair: { side: back, at: 4.5, len: 5.4, dir: '+z' },
+      // two different family houses: slate gable roof with white shutters vs. clay hip roof, green shutters and a balcony
+      style: s > 0
+        ? { roof: 'gable', cover: 'slate', roofColor: 0x4d545e, shutters: '#eeeae0', chimney: 0.25, along: 'z' }
+        : { roof: 'hip', cover: 'clay', roofColor: 0x9a5034, shutters: '#3f6b3a', chimney: 0.72, balconies: [{ side: front, at: 7.5, wide: 0.4 }], balconyMat: 'timber', balconyRail: 'timber' },
     });
     m.b(X(-16), 11, 1, 2.5, 1.0, 0, 'woodDark');
     m.b(X(-20), 5, 2, 1, 1.0, 3.4, 'woodDark');
@@ -311,6 +322,7 @@ function desert() {
     doors: [{ side: 'n', at: 8, w: 2 }, { side: 's', at: 8, w: 2 }, { side: 'w', at: 3 }, { side: 'e', at: 1.9 }],
     windows: { n: [3, 13], s: [3, 13], w: [10], e: [3] },
     stair: { side: 'w', at: 5.5, len: 5.4, dir: '+z' },
+    style: { canopySides: ['n', 's'] },
   });
   // roof access: external stairs and parapet with gaps
   m.stairs(8, -4, 10.6, 8.5, '-z', 0, 7.1, 'adobe');

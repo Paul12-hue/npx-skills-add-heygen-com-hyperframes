@@ -89,13 +89,11 @@ export function countryOutskirts(m) {
   const farm = (x, z, rot) => {
     const w = rot ? 8 : 11, d = rot ? 11 : 8;
     m.deco(x - w / 2, 0, z - d / 2, x + w / 2, 5.5, z + d / 2, rnd() < 0.5 ? 'plasterWhite' : 'plaster', true);
-    for (let k = 0; k < 3; k++) {
-      const s = 0.5 + k * (rot ? 1.3 : 1.3);
-      if (rot) m.deco(x - w / 2 - 0.4 + s, 5.5 + k * 0.9, z - d / 2 - 0.4, x + w / 2 + 0.4 - s, 6.4 + k * 0.9, z + d / 2 + 0.4, 'roof');
-      else m.deco(x - w / 2 - 0.4, 5.5 + k * 0.9, z - d / 2 - 0.4 + s, x + w / 2 + 0.4, 6.4 + k * 0.9, z + d / 2 + 0.4 - s, 'roof');
-    }
+    const roofs = [[0x9c4a2c, 'clay'], [0x4a5058, 'slate'], [0x7a4a32, 'clay']][(rnd() * 3) | 0];
+    const wm = m.boxes[m.boxes.length - 1].mat;
+    m.house(x - w / 2, z - d / 2, x + w / 2, z + d / 2, 5.5, { along: rot ? 'z' : 'x', color: roofs[0], cover: roofs[1], wallMat: wm, windows: true, floors: 2, chimney: 0.3, shutters: rnd() < 0.5 ? '#3f6b3a' : '#7a3a2a' });
     m.deco(x + w / 2 + 3, 0, z - 5, x + w / 2 + 15, 7, z + 5, 'woodDark', true);
-    m.deco(x + w / 2 + 2.6, 7, z - 5.4, x + w / 2 + 15.4, 7.6, z + 5.4, 'metalWall');
+    m.house(x + w / 2 + 3, z - 5, x + w / 2 + 15, z + 5, 7, { along: 'x', cover: 'metal', color: 0x8a3a2c, wallMat: 'woodDark', gutters: false, trim: 'timber', pitch: 30 });
     for (let k = 0; k < 4; k++) m.deco(x - w / 2 - 4 - k * 1.7, 0, z + d / 2 + 1, x - w / 2 - 2.6 - k * 1.7, 1.4, z + d / 2 + 2.4, 'canvas');
     for (let k = -3; k <= 3; k++) m.deco(x - 14 + k * 0.02, 0, z + 12 + k * 3, x - 13.85, 1.1, z + 12.15 + k * 3, 'wood');
     m.deco(x - 14, 0.8, z + 3, x - 13.9, 0.92, z + 21, 'wood');

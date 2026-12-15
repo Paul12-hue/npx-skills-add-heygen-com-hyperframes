@@ -9,6 +9,7 @@ import { placeDecor } from './decor.js';
 import { prepareCars, buildCars } from './cars.js';
 import { prepareCrates, buildCrates } from './crates.js';
 import { buildFacades } from './facade.js';
+import { buildHouses } from './houses.js';
 import { pomCompile } from './assets.js';
 import { getMaterial, materialTile, materialOffset } from './textures.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -136,6 +137,7 @@ export class World {
     buildCars(this);
     this.crateCount = buildCrates(this);
     this.facadeCount = buildFacades(this);
+    this.houseCount = buildHouses(this);
     placeDecor(this);
     this.buildSky();
     this.buildLights();
@@ -387,10 +389,33 @@ export class World {
         }
       } catch (e) { /* keep theme fog colour */ }
     }
+    this.envIntensity = th.night ? 0.6 : th.indoor ? 0.5 : 0.85;
     const pm = new THREE.PMREMGenerator(renderer);
     this.envMap = pm.fromScene(envScene, 0.03, 0.1, 200).texture;
     pm.dispose();
-    this.envIntensity = th.night ? 0.6 : th.indoor ? 0.5 : 0.85;
+    // real reflections: capture the map itself (buildings, roofs, streets lit by the sun) into the environment,
+    // so glass, cars, puddles and weapons mirror the surroundings instead of only the sky
+    if (!MOBILE && (this.quality === 'high' || this.quality === 'ultra') && !th.indoor) {
+      try {
+        const b = this.def.bounds, cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
+        let y = 6;
+        while (y < 30 && this.col.overlaps(cx, y, cz, 0.5, 1)) y += 2;
+        const rt = new THREE.WebGLCubeRenderTarget(this.quality === 'ultra' ? 256 : 128, { type: THREE.HalfFloatType });
+        const cc = new THREE.CubeCamera(0.3, 2500, rt);
+        cc.position.set(cx, y, cz);
+        const parent = this.group.parent, cap = new THREE.Scene();
+        cap.add(this.group);
+        cap.environment = this.envMap; cap.environmentIntensity = this.envIntensity; cap.fog = this.fog; cap.background = this.background;
+        cc.update(renderer, cap);
+        if (parent) parent.add(this.group); else cap.remove(this.group);
+        const pm2 = new THREE.PMREMGenerator(renderer);
+        const env = pm2.fromCubemap(rt.texture).texture;
+        pm2.dispose(); rt.dispose();
+        this.envMap.dispose();
+        this.envMap = env;
+        this.envCaptured = true;
+      } catch (e) { console.warn('environment capture skipped', e); }
+    }
     skyCopy.geometry.dispose();
     if (this.physicalSky) skyCopy.material.dispose();
     ground.geometry.dispose(); ground.material.dispose();

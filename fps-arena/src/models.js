@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Assets } from './assets.js';
 import { MOBILE } from './device.js';
+import { bloodTextures, bloodMaterial } from './blood.js';
 
 const SCANNED = {
   bolt: { id: 'bolt_action_rifle_7_62', drop: /bullet/, dz: -0.23, dy: -0.03, muzzleY: -0.01, sight: 'bolt_action_rifle_7_62_scope', scope: true, left: [0, -0.06, -0.4], bolt: ['bolt_action_rifle_7_62_bolt_a', 'bolt_action_rifle_7_62_bolt_b'], magZ: -0.05 },
@@ -501,19 +502,21 @@ const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THRE
 // (cloth keeps its shading and wear, straps and leather stay dark), and each soldier gets his own gear,
 // visor tint and build. Team colour stays readable through armbands and a helmet marker.
 export const OUTFITS = {
+  // allies: cool, bright colours (blue, turquoise, white) - never the greens and browns of the maps
   A: [
-    { name: 'Ranger', src: 'a' },
-    { name: 'Multicam', base: [0.62, 0.58, 0.44], camo: [[0.42, 0.44, 0.3], [0.55, 0.42, 0.3], [0.28, 0.26, 0.2]], src: 'a' },
-    { name: 'Woodland', base: [0.36, 0.42, 0.28], camo: [[0.2, 0.26, 0.15], [0.38, 0.3, 0.2], [0.1, 0.1, 0.08]], src: 'a' },
-    { name: 'Navy', base: [0.24, 0.29, 0.38], camo: [[0.17, 0.2, 0.27], [0.3, 0.34, 0.4]], src: 'a' },
-    { name: 'Urban', base: [0.5, 0.52, 0.54], camo: [[0.34, 0.35, 0.37], [0.62, 0.63, 0.64], [0.2, 0.2, 0.22]], src: 'a' },
+    { name: 'Kobalt', base: [0.16, 0.32, 0.74], camo: [[0.1, 0.2, 0.52], [0.32, 0.5, 0.88], [0.06, 0.1, 0.26]], src: 'a' },
+    { name: 'Arktis', base: [0.8, 0.84, 0.9], camo: [[0.52, 0.64, 0.82], [0.94, 0.95, 0.97], [0.28, 0.36, 0.5]], src: 'a' },
+    { name: 'Türkis', base: [0.08, 0.52, 0.58], camo: [[0.05, 0.36, 0.4], [0.32, 0.72, 0.74], [0.04, 0.16, 0.2]], src: 'a' },
+    { name: 'Marine', base: [0.12, 0.18, 0.46], camo: [[0.08, 0.12, 0.32], [0.3, 0.4, 0.72]], src: 'a' },
+    { name: 'Himmel', base: [0.4, 0.6, 0.9], camo: [[0.24, 0.42, 0.74], [0.66, 0.8, 0.96], [0.14, 0.22, 0.4]], src: 'a' },
   ],
+  // enemies: warm signal colours (red, orange, yellow, black-red) so they pop against walls, sand and grass
   B: [
-    { name: 'Coyote', src: 'b' },
-    { name: 'Black Ops', base: [0.17, 0.17, 0.18], camo: [[0.11, 0.11, 0.12], [0.24, 0.24, 0.25]], src: 'b' },
-    { name: 'Desert', base: [0.7, 0.6, 0.44], camo: [[0.56, 0.44, 0.3], [0.78, 0.7, 0.56], [0.45, 0.36, 0.26]], src: 'b' },
-    { name: 'Militia', base: [0.42, 0.24, 0.18], camo: [[0.3, 0.17, 0.13], [0.5, 0.42, 0.3], [0.2, 0.14, 0.1]], src: 'b' },
-    { name: 'Spetsnaz', base: [0.38, 0.4, 0.36], camo: [[0.25, 0.3, 0.24], [0.48, 0.44, 0.36], [0.18, 0.18, 0.16]], src: 'b' },
+    { name: 'Rot', base: [0.74, 0.12, 0.09], camo: [[0.5, 0.07, 0.05], [0.9, 0.3, 0.2], [0.22, 0.04, 0.03]], src: 'b' },
+    { name: 'Orange', base: [0.9, 0.42, 0.07], camo: [[0.68, 0.27, 0.04], [0.98, 0.6, 0.2], [0.32, 0.12, 0.03]], src: 'b' },
+    { name: 'Schwarz-Rot', base: [0.13, 0.12, 0.12], camo: [[0.7, 0.1, 0.07], [0.26, 0.24, 0.24]], src: 'b' },
+    { name: 'Signalgelb', base: [0.9, 0.74, 0.1], camo: [[0.7, 0.52, 0.06], [0.3, 0.24, 0.05]], src: 'b' },
+    { name: 'Weinrot', base: [0.48, 0.07, 0.15], camo: [[0.32, 0.04, 0.09], [0.66, 0.18, 0.26], [0.15, 0.03, 0.05]], src: 'b' },
   ],
 };
 const outfitTex = new Map();
@@ -570,6 +573,20 @@ function outfitTexture(outfit) {
   return t;
 }
 
+// Team-coloured rim light: the silhouette edge glows faintly in the team colour (stronger for the red side),
+// so soldiers stand out from walls, shadow and foliage without looking like flat neon.
+function addRim(m, color, strength) {
+  m.userData.rim = { value: new THREE.Color(color) };
+  m.userData.rimK = { value: strength };
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.rimColor = m.userData.rim; sh.uniforms.rimK = m.userData.rimK;
+    sh.fragmentShader = 'uniform vec3 rimColor;\nuniform float rimK;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float rimF = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+      totalEmissiveRadiance += rimColor * (pow(rimF, 2.6) * rimK);`);
+  };
+  m.customProgramCacheKey = () => 'soldier-rim';
+}
+
 // deterministic look per soldier: outfit, gear, visor, build
 export function soldierLook(team, seed) {
   let s = (seed * 2654435761 + 12345) >>> 0;
@@ -583,6 +600,40 @@ export function soldierLook(team, seed) {
     build: 0.94 + rnd() * 0.1, width: 0.95 + rnd() * 0.1,
   };
 }
+
+// Gait curves over one stride (u = 0: this leg's heel strike), in degrees, from walking/running biomechanics:
+// hip flexion (+ = thigh forward), knee flexion, foot pitch (+ = toes up). Stance leg stays nearly straight,
+// the swing leg folds; running has a flight phase, deeper knee bend and a longer back-swing.
+const GAIT = {
+  walk: {
+    hip: [[0, 25], [0.1, 22], [0.3, 8], [0.5, -10], [0.6, -5], [0.75, 15], [0.87, 27], [1, 25]],
+    knee: [[0, 4], [0.12, 17], [0.3, 7], [0.45, 5], [0.6, 38], [0.72, 60], [0.85, 28], [0.95, 4], [1, 4]],
+    foot: [[0, 14], [0.1, 0], [0.4, -3], [0.55, -24], [0.62, -28], [0.72, 6], [0.9, 10], [1, 14]],
+  },
+  // tactical jog with a rifle: shorter stride, feet stay low, knees soft (no sprinter's high knees / heel kick)
+  run: {
+    hip: [[0, 24], [0.15, 12], [0.35, -10], [0.45, -9], [0.6, 8], [0.8, 28], [0.92, 27], [1, 24]],
+    knee: [[0, 16], [0.14, 30], [0.32, 16], [0.44, 24], [0.58, 62], [0.72, 74], [0.86, 36], [0.95, 16], [1, 16]],
+    foot: [[0, 6], [0.15, 0], [0.32, -6], [0.44, -20], [0.56, -10], [0.75, 6], [1, 6]],
+  },
+};
+function curve(c, u) {
+  u -= Math.floor(u);
+  for (let i = 1; i < c.length; i++) {
+    if (u <= c[i][0]) {
+      const [u0, v0] = c[i - 1], [u1, v1] = c[i], t = (u - u0) / (u1 - u0 || 1);
+      return v0 + (v1 - v0) * (0.5 - 0.5 * Math.cos(t * Math.PI));
+    }
+  }
+  return c[c.length - 1][1];
+}
+const D2R = Math.PI / 180;
+const _footQ = new THREE.Quaternion(), _footE = new THREE.Euler();
+
+const WOUND_RC = new THREE.Raycaster();
+const WOUND_MAT = {};
+const WOUND_BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'RightShoulder', 'LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm', 'LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg'];
+const _wa = new THREE.Vector3(), _wb = new THREE.Vector3(), _wc = new THREE.Vector3();
 
 export class CharacterModel {
   constructor(teamColor, weaponId, skin = 'default', look = null) {
@@ -693,14 +744,26 @@ export class CharacterModel {
     this.wasAir = st.air;
     this.landT = Math.max(0, (this.landT || 0) - dt);
     const land = Math.sin(Math.min(1, this.landT / 0.35) * Math.PI) * 0.35;
-    // gait: stride length grows with speed, cadence too (walk ~1.8 Hz -> sprint ~2.8 Hz)
-    if (!st.air && sp > 0.4) this.phase += dt * (5.2 + sp * 0.75);
-    const swing = st.air ? 0 : Math.min(0.95, sp * 0.11) * (st.slide ? 0 : 1);
-    const s = Math.sin(this.phase) * swing, c2 = Math.abs(Math.cos(this.phase));
+    // turning on the spot makes the feet step too
+    const dyaw = Math.atan2(Math.sin(st.yaw - (this.prevYaw ?? st.yaw)), Math.cos(st.yaw - (this.prevYaw ?? st.yaw)));
+    this.prevYaw = st.yaw;
+    const turn = Math.min(1, Math.abs(dyaw) / Math.max(dt, 1e-3) / 2.5);
+    const gaitSp = Math.max(sp, sp < 0.8 ? turn * 1.3 : 0);
+    // stride cycles per second: walk ~0.9 (1.8 steps/s) -> sprint ~1.7; backpedalling runs the cycle backwards
+    const back = vf < -0.3 && -vf > Math.abs(vs) * 0.7 ? -1 : 1;
+    if (!st.air && gaitSp > 0.3) this.u = (this.u || 0) + dt * Math.min(1.75, 0.72 + gaitSp * 0.13) * back;
+    const ampT = st.air || st.slide ? 0 : Math.min(1, gaitSp / 1.6);
+    this.amp = (this.amp || 0) + (ampT - (this.amp || 0)) * (1 - Math.exp(-dt * 8));
+    const amp = this.amp, run = Math.min(1, Math.max(0, (sp - 2.6) / 3));
+    const swing = amp; // used by gun/aim bob below
     const crouch = Math.min(1, st.crouch + land);
+    const u = this.u || 0;
+    const G = (leg, ch) => (curve(GAIT.walk[ch], leg) * (1 - run) + curve(GAIT.run[ch], leg) * run);
+    const neutral = { hip: 4, knee: 6, foot: 0 };
+    const pose = (leg, ch) => (neutral[ch] + (G(leg, ch) - neutral[ch]) * amp) * D2R;
     // legs face the movement direction (strafing / backpedalling), upper body keeps aiming forward
     let legYaw = 0;
-    if (sp > 0.8 && !st.slide) { legYaw = Math.atan2(-vs, Math.abs(vf) + 0.001) * (vf < -0.3 ? -1 : 1); legYaw = Math.max(-1.0, Math.min(1.0, legYaw)); }
+    if (sp > 0.8 && !st.slide) { legYaw = Math.atan2(-vs, Math.abs(vf) + 0.001) * (vf < -0.3 ? -1 : 1); legYaw = Math.max(-1.1, Math.min(1.1, legYaw)); }
     this.legYaw = (this.legYaw || 0) + (legYaw - (this.legYaw || 0)) * k;
     // springy hit reaction
     const R = this.react || (this.react = { x: 0, z: 0, vx: 0, vz: 0, h: 0, hv: 0 });
@@ -712,30 +775,63 @@ export class CharacterModel {
     // badly wounded: favour one leg (shorter, quicker step and a dip of the hips), hunch a little
     const limp = Math.max(0, Math.min(1, ((st.hurt || 0) - 0.45) / 0.4));
     this.kick = Math.max(0, (this.kick || 0) - dt * 9);
-    // hips: bob twice per stride, slight sway, sit down on crouch / landing
-    this.hips.position.y = 0.88 - crouch * 0.38 - (st.slide ? 0.12 : 0) - c2 * 0.035 * swing + (st.air ? 0.03 : 0)
-      - buckle * 0.1 - limp * Math.max(0, Math.sin(this.phase)) * 0.06 * Math.min(1, swing * 3);
-    this.hips.position.x = Math.sin(this.phase) * 0.02 * swing;
-    this.hips.rotation.y = this.legYaw - Math.sin(this.phase) * 0.12 * swing;
-    this.hips.rotation.z = Math.sin(this.phase) * (0.04 + limp * 0.08) * swing;
-    // legs
+    // pelvis: highest at mid-stance when walking, lowest at mid-stance when running (the leg compresses);
+    // weight shifts over the stance leg, the pelvis turns with the swinging leg and drops on the free side
+    const W = 2 * Math.PI * u;
+    const bob = (-Math.cos(2 * W) * 0.022 * (1 - run) - Math.cos(2 * (W - 0.94)) * 0.04 * run) * amp;
+    const idle = 1 - amp;
+    this.hips.position.y = 0.88 - crouch * 0.38 - (st.slide ? 0.12 : 0) + bob + (st.air ? 0.03 : 0) - idle * 0.01
+      - buckle * 0.1 - limp * Math.max(0, Math.sin(W)) * 0.06 * amp;
+    this.plantHips = !st.air && !st.slide;
+    this.hips.position.x = -Math.sin(W) * (0.024 - run * 0.012) * amp + Math.sin(this.t * 0.45) * 0.014 * idle;
+    this.hips.rotation.y = this.legYaw + Math.cos(W) * (0.1 + run * 0.06) * amp;
+    this.hips.rotation.z = -Math.cos(W) * (0.045 + limp * 0.08) * amp + Math.sin(this.t * 0.45) * 0.02 * idle;
+    // legs (right leg half a stride later)
     const airTuck = st.air ? Math.min(1, this.airTime * 3) : 0;
-    this.legL.rotation.x = st.slide ? -1.25 : s * 1.05 - crouch * 1.0 - airTuck * 0.5;
-    this.legR.rotation.x = st.slide ? -1.4 : -s * 1.05 * (1 - limp * 0.55) - crouch * 1.0 - airTuck * 0.2 - buckle * 0.5;
-    this.legL.knee.rotation.x = st.slide ? 0.2 : Math.max(0, -Math.sin(this.phase + 0.6)) * 1.25 * swing + crouch * 1.9 + airTuck * 0.9;
-    this.legR.knee.rotation.x = st.slide ? 0.1 : Math.max(0, Math.sin(this.phase + 0.6)) * 1.25 * swing * (1 - limp * 0.6) + crouch * 1.9 + airTuck * 0.5 + buckle * 1.1;
-    this.legL.knee.rotation.x += buckle * 0.5;
-    this.legL.rotation.z = -0.03; this.legR.rotation.z = 0.03;
+    const uL = u, uR = u + 0.5;
+    const hipL = pose(uL, 'hip'), hipR = pose(uR, 'hip') * (1 - limp * 0.45);
+    const kneeL = pose(uL, 'knee'), kneeR = pose(uR, 'knee') * (1 - limp * 0.5);
+    this.legL.rotation.x = st.slide ? -1.25 : -hipL - crouch * 1.0 - airTuck * 0.5;
+    this.legR.rotation.x = st.slide ? -1.4 : -hipR - crouch * 1.0 - airTuck * 0.2 - buckle * 0.5;
+    this.legL.knee.rotation.x = st.slide ? 0.2 : kneeL + crouch * 1.9 + airTuck * 0.9 + buckle * 0.5;
+    this.legR.knee.rotation.x = st.slide ? 0.1 : kneeR + crouch * 1.9 + airTuck * 0.5 + buckle * 1.1;
+    this.legL.rotation.z = -0.03 - idle * 0.02; this.legR.rotation.z = 0.03 + idle * 0.02;
+    // plant the feet: the pelvis sits exactly as high as the more extended (stance) leg reaches, so the
+    // stance foot touches the ground and the body dips as that knee gives (thigh 0.46 m, shin+boot 0.47 m)
+    if (this.plantHips) {
+      const reach = (h, kn) => 0.46 * Math.cos(h) + 0.47 * Math.cos(h - kn);
+      const hl = -this.legL.rotation.x, hr = -this.legR.rotation.x;
+      const drop = Math.max(reach(hl, this.legL.knee.rotation.x), reach(hr, this.legR.knee.rotation.x));
+      const target = drop - 0.035 + (run * amp) * 0.015 * Math.max(0, Math.sin(2 * W)); // tiny flight phase when jogging
+      this.hipsY = this.hipsY === undefined ? target : this.hipsY + (target - this.hipsY) * (1 - Math.exp(-dt * 25));
+      this.hips.position.y = this.hipsY;
+    } else this.hipsY = this.hips.position.y;
+    // feet: heel strike, flat stance, toe-off; flat on the ground when crouching, pointed a little in the air
+    // (on this rig a positive x rotation points the toes down, so the curve's "toes up" is negated)
+    const fp = (leg) => -(st.slide ? 0.25 : st.air ? -0.35 * airTuck : pose(leg, 'foot'));
+    this.footPitchL = fp(uL); this.footPitchR = fp(uR);
+    this.footYaw = st.yaw + this.hips.rotation.y;
+    // sprinting: weapon comes down across the chest; snaps back up as soon as he shoots
+    const sprintT = sp > 6.4 && !st.slide && !st.air && !st.reloading && this.kick <= 0.01 ? 1 : 0;
+    this.sprintK = (this.sprintK || 0) + (sprintT - (this.sprintK || 0)) * (1 - Math.exp(-dt * (sprintT ? 5 : 14)));
     // upper body: counter-rotate so the torso faces the aim, lean into acceleration, breathe
     const breathe = Math.sin(this.t * 1.7) * 0.018;
-    const lean = st.slide ? 0.45 : crouch * 0.25 + Math.max(-0.1, Math.min(0.2, vf * 0.018)) + breathe + limp * 0.12 + buckle * 0.25;
-    this.upper.rotation.set(lean + R.x + this.kick * 0.04, -this.hips.rotation.y, -vs * 0.012 + R.z, 'YXZ');
-    this.aim.rotation.x = st.pitch - lean - R.x * 0.5 + this.kick * 0.12;
-    this.aim.rotation.z = st.reloading ? 0.5 : 0;
-    this.aim.position.y = 0.52 + c2 * 0.012 * swing - this.kick * 0.01;
+    // + rotation.x tilts this rig backwards: sliding leans back, everything else (moving, crouching, hurt) leans forward
+    const lean = st.slide ? 0.45 : -(crouch * 0.22 + Math.max(-0.08, Math.min(0.2, vf * 0.03)) + limp * 0.12 + buckle * 0.25 + this.sprintK * 0.1) + breathe;
+    // the chest counter-rotates against the pelvis with each stride and rolls over the stance leg; a little
+    // forward/back nod as each foot lands
+    const twist = Math.cos(W) * (0.1 + run * 0.08) * amp;
+    const roll = Math.cos(W) * (0.03 + run * 0.025) * amp;
+    const nod = Math.cos(2 * W) * (0.012 + run * 0.025) * amp;
+    this.upper.rotation.set(lean + nod + R.x + this.kick * 0.04, -this.hips.rotation.y - twist * 1.5, -vs * 0.012 + roll + R.z, 'YXZ');
+    this.aim.rotation.x = st.pitch * (1 - this.sprintK) - lean - R.x * 0.5 + this.kick * 0.12 - this.sprintK * 0.55;
+    this.aim.rotation.y = this.sprintK * 0.45 + twist * 1.1; // keep the weapon pointing at the target while the chest turns
+    this.aim.position.x = Math.sin(W) * (0.012 + run * 0.012) * amp;
+    this.aim.position.y = 0.52 - Math.abs(Math.sin(W)) * (0.012 + run * 0.02) * swing - this.kick * 0.01 - this.sprintK * 0.06;
+    this.aim.rotation.z = (st.reloading ? 0.5 : 0) + Math.sin(W) * (0.03 + run * 0.03) * amp;
     this.aim.position.z = this.kick * 0.04;
     this.gunMount.rotation.x = st.reloading ? -0.6 + Math.sin(this.t * 7) * 0.08 : 0;
-    this.neck.rotation.x = st.pitch * 0.6 - lean * 0.5 + R.h;
+    this.neck.rotation.x = st.pitch * 0.6 - lean * 0.5 - nod * 0.8 + R.h;
     this.neck.rotation.y = Math.sin(this.t * 0.6) * 0.05;
     if (this.flashT > 0) {
       this.flashT -= dt;
@@ -767,8 +863,10 @@ export class CharacterModel {
       m.color.setRGB(1, 1, 1); m.roughness = visor ? 0.12 : 0.82; m.metalness = visor ? 0.75 : 0.0;
       if (visor && L) { m.map = null; m.color.setHex(L.visor); }
       m.emissive = new THREE.Color(0); m.envMapIntensity = 0.9;
+      if (!visor) addRim(m, tc, scheme === 'a' ? 0.45 : 0.65);
       o.material = m; mats.push(m);
       o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+      (this.skinMeshes || (this.skinMeshes = [])).push(o);
     });
     const holder = new THREE.Group();
     holder.scale.setScalar(0.95);
@@ -777,6 +875,7 @@ export class CharacterModel {
     this.root.add(holder);
     const bones = {};
     skin.traverse((o) => { if (o.isBone) bones[o.name.replace(/^mixamorig:?/, '')] = o; });
+    this.bones = bones;
     if (!bones.Hips || !bones.LeftArm || !bones.RightArm) { this.root.remove(holder); return; }
     // face -Z like the procedural rig (the scan faces +Z: its left leg sits at +X)
     this.root.updateMatrixWorld(true);
@@ -805,6 +904,12 @@ export class CharacterModel {
       return gq(this.upper).invert().multiply(dq.multiply(gq(bone)));
     };
     const armL = hang(bones.LeftArm, bones.LeftForeArm, -1), armR = hang(bones.RightArm, bones.RightForeArm, 1);
+    // feet: their rest orientation in character space, so retarget can keep them level and roll heel-to-toe
+    const rootInv = gq(this.root).invert();
+    for (const e of info) {
+      if (e.bone === bones.LeftFoot) { e.foot = 'L'; e.footRest = rootInv.clone().multiply(gq(e.bone)); }
+      if (e.bone === bones.RightFoot) { e.foot = 'R'; e.footRest = rootInv.clone().multiply(gq(e.bone)); }
+    }
     this.skinRig = { holder, skin, bones, info, hipOff, mats, armL, armR, parentQ: new THREE.Quaternion() };
     this.addGear(bones, teamColor);
     if (this.gun) this.gun.root.scale.setScalar(1.0);
@@ -871,6 +976,10 @@ export class CharacterModel {
     for (const e of K.info) {
       const pq = e.parent >= 0 ? K.info[e.parent].wq : K.parentQ;
       if (e.group) e.wq.copy(e.group.getWorldQuaternion(_q1)).multiply(e.off);
+      else if (e.foot && !relaxed && this.footYaw !== undefined) {
+        _footE.set(e.foot === 'L' ? this.footPitchL : this.footPitchR, this.footYaw, 0, 'YXZ');
+        e.wq.copy(_footQ.setFromEuler(_footE)).multiply(e.footRest);
+      }
       else if (relaxed && (e.bone === K.bones.LeftArm || e.bone === K.bones.RightArm)) e.wq.copy(this.upper.getWorldQuaternion(_q1)).multiply(e.bone === K.bones.LeftArm ? K.armL : K.armR);
       else e.wq.copy(pq).multiply(e.rest);
       e.bone.quaternion.copy(_q2.copy(pq).invert().multiply(e.wq));
@@ -932,8 +1041,50 @@ export class CharacterModel {
 
   hitFlash() { this.flashT = 0.12; }
 
+  // A bullet wound where the ray meets the actual (skinned) body: a blood-soaked hole decal stuck to the
+  // nearest bone, so it moves with the limb. Up to 6 per soldier; cleared on respawn.
+  addWound(origin, dir, maxDist, head) {
+    if (!this.skinMeshes || !this.bones) return;
+    const rc = WOUND_RC; rc.set(origin, dir); rc.far = maxDist;
+    for (const m of this.skinMeshes) m.computeBoundingSphere();
+    const hit = rc.intersectObjects(this.skinMeshes, false)[0];
+    if (!hit) return;
+    const P = hit.point;
+    // nearest bone segment (bone -> first child)
+    let best = null, bd = 1e9;
+    const A = _wa, B = _wb, C = _wc;
+    for (const name of WOUND_BONES) {
+      const b = this.bones[name]; if (!b) continue;
+      const ch = b.children.find((c) => c.isBone); if (!ch) continue;
+      b.getWorldPosition(A); ch.getWorldPosition(B);
+      const ab = B.sub(A), t = Math.max(0, Math.min(1, C.copy(P).sub(A).dot(ab) / Math.max(1e-6, ab.lengthSq())));
+      const q = A.addScaledVector(ab, t), dd = q.distanceTo(P);
+      if (dd < bd) { bd = dd; best = { b, q: q.clone() }; }
+    }
+    if (!best) return;
+    const N = P.clone().sub(best.q); if (N.lengthSq() < 1e-6) N.copy(dir).negate(); N.normalize();
+    const up = new THREE.Vector3(0, 1, 0).addScaledVector(N, -N.y);
+    if (up.lengthSq() < 1e-4) up.set(0, 0, 1); up.normalize();
+    const side = new THREE.Vector3().crossVectors(up, N);
+    if (!WOUND_MAT.m) { WOUND_MAT.m = bloodMaterial(bloodTextures().wound[0], -4); WOUND_MAT.g = new THREE.PlaneGeometry(1, 1); }
+    this.wounds = this.wounds || [];
+    let w = this.wounds.length >= 6 ? this.wounds.shift() : new THREE.Mesh(WOUND_MAT.g, WOUND_MAT.m);
+    if (w.parent) w.parent.remove(w);
+    const s = (head ? 0.07 : 0.1) * (0.8 + Math.random() * 0.4);
+    w.position.copy(P).addScaledVector(N, 0.006);
+    w.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, up, N));
+    w.scale.set(s, s, s);
+    w.updateMatrixWorld(true); // no parent yet: local = world
+    best.b.updateWorldMatrix(true, false);
+    best.b.attach(w);
+    this.wounds.push(w);
+  }
+
+  clearWounds() { for (const w of this.wounds || []) w.parent?.remove(w); this.wounds = []; }
+
   die() { this.deathT = 0; }
   revive() {
+    this.clearWounds();
     if (this.ragdoll) { this.ragdoll.remove(); this.ragdoll = null; }
     this.deathT = -1; this.root.rotation.x = 0;
   }
