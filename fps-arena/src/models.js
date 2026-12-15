@@ -5,6 +5,7 @@ import { makeTexture, makeSurface } from './textures.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Assets } from './assets.js';
+import { MOBILE } from './device.js';
 
 const SCANNED = {
   bolt: { id: 'bolt_action_rifle_7_62', drop: /bullet/, dz: -0.23, dy: -0.03, muzzleY: -0.01, sight: 'bolt_action_rifle_7_62_scope', scope: true, left: [0, -0.06, -0.4], bolt: ['bolt_action_rifle_7_62_bolt_a', 'bolt_action_rifle_7_62_bolt_b'], magZ: -0.05 },
@@ -92,28 +93,32 @@ function weaponMaterials(def, skinId, hero = true) {
   const baseColor = skin.color ?? def.color;
   const v2 = (a) => new THREE.Vector2(a, a);
   // receiver: hard-anodised / Cerakote-coated aluminium with a thin satin clearcoat -> metallic sheen on edges
+  // painted skins keep their paint; the factory finish is bare hard-anodised aluminium: lighter metal albedo, so it really shines
+  const factory = !skin.color;
+  const col = new THREE.Color(baseColor);
+  if (factory) col.lerp(new THREE.Color(0x7d828a), 0.38);
   const body = new THREE.MeshPhysicalMaterial({
-    color: baseColor, metalness: Math.max(0.55, skin.metal), roughness: Math.min(0.5, skin.rough * 0.75 + 0.08),
-    normalMap: T.brushN, normalScale: v2(0.25), roughnessMap: T.brushR,
-    clearcoat: skin.pattern === 'camo' ? 0.1 : 0.45, clearcoatRoughness: 0.32, envMapIntensity: 1.3,
+    color: col, metalness: factory ? 0.92 : Math.max(0.5, skin.metal), roughness: factory ? 0.24 : Math.min(0.45, skin.rough * 0.7 + 0.06),
+    normalMap: T.brushN, normalScale: v2(0.22), roughnessMap: T.brushR,
+    anisotropy: 0.55, clearcoat: skin.pattern === 'camo' ? 0.1 : 0.55, clearcoatRoughness: 0.18, envMapIntensity: 2.0,
   });
-  if (skin.pattern === 'camo') { body.map = makeTexture('camo', baseColor, { size: 128 }); body.color.setHex(0xffffff); body.metalness = 0.2; }
+  if (skin.pattern === 'camo') { body.map = makeTexture('camo', baseColor, { size: 128 }); body.color.setHex(0xffffff); body.metalness = 0.25; body.anisotropy = 0; }
   // polymer furniture (grip, handguard, stock, mags): non-metal, stippled, satin
-  const dark = new THREE.MeshPhysicalMaterial({ color: 0x23252a, roughness: 0.58, metalness: 0.0, normalMap: T.polyN, normalScale: v2(0.22), sheen: 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x40444c), envMapIntensity: 1.1 });
-  // barrel, bolt, pins: blued / nitrided steel - fully metallic, polished but slightly blue-black
-  const metal = new THREE.MeshPhysicalMaterial({ color: 0x4c5058, roughness: 0.2, metalness: 1, normalMap: T.brushN, normalScale: v2(0.12), roughnessMap: T.brushR, clearcoat: 0.6, clearcoatRoughness: 0.12, iridescence: 0.08, envMapIntensity: 1.6 });
+  const dark = new THREE.MeshPhysicalMaterial({ color: 0x25272c, roughness: 0.5, metalness: 0.0, normalMap: T.polyN, normalScale: v2(0.22), sheen: 0.3, sheenRoughness: 0.5, sheenColor: new THREE.Color(0x4a4e56), clearcoat: 0.15, clearcoatRoughness: 0.4, envMapIntensity: 1.3 });
+  // barrel, pins, muzzle device: polished blued steel with brushed anisotropic highlights
+  const metal = new THREE.MeshPhysicalMaterial({ color: 0x70757e, roughness: 0.13, metalness: 1, normalMap: T.brushN, normalScale: v2(0.1), roughnessMap: T.brushR, anisotropy: 0.75, clearcoat: 0.7, clearcoatRoughness: 0.06, iridescence: 0.1, envMapIntensity: 2.3 });
   // bright machined steel for bolt carrier, springs, ejector
-  const steel = new THREE.MeshPhysicalMaterial({ color: 0xb4b8be, roughness: 0.16, metalness: 1, normalMap: T.brushN, normalScale: v2(0.15), envMapIntensity: 1.6 });
-  const accent = new THREE.MeshPhysicalMaterial({ color: skin.accent ?? 0x2a2d32, roughness: 0.32, metalness: 0.75, clearcoat: 0.4, clearcoatRoughness: 0.2 });
+  const steel = new THREE.MeshPhysicalMaterial({ color: 0xcfd3d9, roughness: 0.09, metalness: 1, normalMap: T.brushN, normalScale: v2(0.12), anisotropy: 0.6, envMapIntensity: 2.3 });
+  const accent = new THREE.MeshPhysicalMaterial({ color: skin.accent ?? 0x3a3d43, roughness: 0.2, metalness: 0.95, clearcoat: 0.5, clearcoatRoughness: 0.12, envMapIntensity: 2.0 });
   if (skin.emissive) { accent.emissive = new THREE.Color(skin.accent); accent.emissiveIntensity = 1.6; }
   // oiled walnut with a varnish clearcoat
   const wood = new THREE.MeshPhysicalMaterial({ map: skin.color ? null : T.wood, color: skin.color ? baseColor : 0xffffff, roughness: 0.48, metalness: 0, normalMap: T.woodN, normalScale: v2(0.3), clearcoat: 0.7, clearcoatRoughness: 0.25 });
   const rubber = new THREE.MeshStandardMaterial({ color: 0x141517, roughness: 0.92, metalness: 0, normalMap: T.rubberN, normalScale: v2(0.6) });
   const glass = new THREE.MeshPhysicalMaterial({ color: 0x5aa8d8, roughness: 0.02, metalness: 0.1, emissive: 0x0b2233, transparent: true, opacity: 0.6, clearcoat: 1, iridescence: 0.6, iridescenceIOR: 1.6 });
-  const brass = new THREE.MeshStandardMaterial({ color: 0xc9a04a, roughness: 0.25, metalness: 1 });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xd6ae55, roughness: 0.16, metalness: 1, envMapIntensity: 2 });
   const red = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
   // guns held by other characters are small on screen: drop the costly physical layers
-  if (!hero) for (const m of [body, dark, metal, accent, wood, glass]) { m.clearcoat = 0; m.sheen = 0; m.iridescence = 0; }
+  if (!hero) for (const m of [body, dark, metal, steel, accent, wood, glass]) { m.clearcoat = 0; m.sheen = 0; m.iridescence = 0; m.anisotropy = 0; }
   return { body, dark, metal, steel, accent, wood, rubber, glass, brass, red };
 }
 
@@ -145,8 +150,8 @@ function addFirearmDetail(root, M, D, muzzleZ, muzzleY, add) {
   // receiver cross pins (takedown / pivot) and screws, both sides
   const pin = dgeo('pin', () => new THREE.CylinderGeometry(0.0045, 0.0045, 0.004, 12).rotateZ(Math.PI / 2));
   for (const sx of [-1, 1]) {
-    add(root, pin, M.steel, sx * (D.w + 0.001), gy + 0.075 * ps, gz - 0.02);
-    if (!D.pistol) add(root, pin, M.steel, sx * (D.w + 0.001), gy + 0.085, gz - 0.16);
+    add(root, pin, M.metal, sx * (D.w + 0.001), gy + 0.075 * ps, gz - 0.02);
+    if (!D.pistol) add(root, pin, M.metal, sx * (D.w + 0.001), gy + 0.085, gz - 0.16);
   }
   // ejection port: dark recess on the right with a brass case caught inside
   if (D.port != null) {
@@ -220,7 +225,7 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
     holder.add(g);
     root.add(holder);
     root.updateMatrixWorld(true);
-    g.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.envMapIntensity = 1.35; o.castShadow = false; o.receiveShadow = false; } });
+    g.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.envMapIntensity = 1.9; if (o.material.metalness > 0.3) o.material.roughness = Math.max(0.12, o.material.roughness * 0.75); o.castShadow = false; o.receiveShadow = false; } });
     const box = new THREE.Box3().setFromObject(g);
     const local = (o) => new THREE.Box3().setFromObject(o).applyMatrix4(new THREE.Matrix4().copy(root.matrixWorld).invert());
     muzzleZ = box.min.z + 0.01; muzzleY = scan.muzzleY;
@@ -374,7 +379,7 @@ export function buildWeapon(id, skinId = 'default', withArms = false, armColor =
   let arms = null;
   if (withArms) {
     const fab = makeSurface('camo', 0x4a4f45, { size: 256, cols: [0x3b4036, 0x5a5a48, 0x2f342b, 0x4d5446] }, 0.95);
-    fab.map.repeat.set(2, 3); fab.normalMap.repeat.set(2, 3);
+    fab.map.repeat.set(2, 3); fab.normalMap?.repeat.set(2, 3);
     const sleeve = new THREE.MeshStandardMaterial({ map: fab.map, normalMap: fab.normalMap, normalScale: new THREE.Vector2(1.2, 1.2), roughness: 0.97, color: new THREE.Color(armColor).lerp(new THREE.Color(0xffffff), 0.6) });
     const cuffMat = new THREE.MeshStandardMaterial({ color: 0x2a2c27, roughness: 0.9, normalMap: fab.normalMap });
     const glove = new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.62, normalMap: fab.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) });
@@ -491,8 +496,97 @@ const _t = new THREE.Vector3(), _s1 = new THREE.Vector3(), _s2 = new THREE.Vecto
 const _s5 = new THREE.Vector3(), _s6 = new THREE.Vector3(), _s7 = new THREE.Vector3(), _s8 = new THREE.Vector3();
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 
+// ------------------------------------------------------------------ soldier looks
+// One scanned soldier, many outfits: the uniform texture is recoloured into different camouflage schemes
+// (cloth keeps its shading and wear, straps and leather stay dark), and each soldier gets his own gear,
+// visor tint and build. Team colour stays readable through armbands and a helmet marker.
+export const OUTFITS = {
+  A: [
+    { name: 'Ranger', src: 'a' },
+    { name: 'Multicam', base: [0.62, 0.58, 0.44], camo: [[0.42, 0.44, 0.3], [0.55, 0.42, 0.3], [0.28, 0.26, 0.2]], src: 'a' },
+    { name: 'Woodland', base: [0.36, 0.42, 0.28], camo: [[0.2, 0.26, 0.15], [0.38, 0.3, 0.2], [0.1, 0.1, 0.08]], src: 'a' },
+    { name: 'Navy', base: [0.24, 0.29, 0.38], camo: [[0.17, 0.2, 0.27], [0.3, 0.34, 0.4]], src: 'a' },
+    { name: 'Urban', base: [0.5, 0.52, 0.54], camo: [[0.34, 0.35, 0.37], [0.62, 0.63, 0.64], [0.2, 0.2, 0.22]], src: 'a' },
+  ],
+  B: [
+    { name: 'Coyote', src: 'b' },
+    { name: 'Black Ops', base: [0.17, 0.17, 0.18], camo: [[0.11, 0.11, 0.12], [0.24, 0.24, 0.25]], src: 'b' },
+    { name: 'Desert', base: [0.7, 0.6, 0.44], camo: [[0.56, 0.44, 0.3], [0.78, 0.7, 0.56], [0.45, 0.36, 0.26]], src: 'b' },
+    { name: 'Militia', base: [0.42, 0.24, 0.18], camo: [[0.3, 0.17, 0.13], [0.5, 0.42, 0.3], [0.2, 0.14, 0.1]], src: 'b' },
+    { name: 'Spetsnaz', base: [0.38, 0.4, 0.36], camo: [[0.25, 0.3, 0.24], [0.48, 0.44, 0.36], [0.18, 0.18, 0.16]], src: 'b' },
+  ],
+};
+const outfitTex = new Map();
+function valueNoise(size, cells, seed) {
+  let s = seed >>> 0 || 1; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const g = new Float32Array((cells + 1) * (cells + 1)); for (let i = 0; i < g.length; i++) g[i] = rnd();
+  const out = new Float32Array(size * size), k = cells / size;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const fx = x * k, fy = y * k, ix = fx | 0, iy = fy | 0, tx = fx - ix, ty = fy - iy;
+    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty), w = cells + 1;
+    const a = g[iy * w + ix], b = g[iy * w + ix + 1], c = g[(iy + 1) * w + ix], d = g[(iy + 1) * w + ix + 1];
+    out[y * size + x] = a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  }
+  return out;
+}
+function outfitTexture(outfit) {
+  const S = Assets.soldier;
+  const src = S && S.maps[outfit.src];
+  if (!outfit.base || !src || !src.image) return src || null;
+  if (outfitTex.has(outfit.name)) return outfitTex.get(outfit.name);
+  const N = MOBILE ? 512 : 1024;
+  const c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(src.image, 0, 0, N, N);
+  const img = g.getImageData(0, 0, N, N), d = img.data;
+  // two octaves of blotchy noise -> camo pattern (in texture space; each UV island gets its own blotches)
+  const n1 = valueNoise(N, 10, outfit.name.length * 97 + 7), n2 = valueNoise(N, 26, outfit.name.length * 31 + 3);
+  const [br, bg, bb] = outfit.base, camo = outfit.camo || [];
+  // the source cloth's own hue (green for 'a', coyote for 'b'): leather is what is clearly redder than that
+  let sr = 0, sg = 0, sl = 0, sn = 0;
+  for (let i = 0; i < d.length; i += 64) { const L = (0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) / 255; if (L > 0.25) { sr += d[i]; sg += d[i + 1] + 1; sl += L; sn++; } }
+  const rg0 = sn ? sr / sg : 1, L0 = sn ? sl / sn : 0.4;
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+    const r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255;
+    const L = 0.3 * r + 0.59 * gg + 0.11 * b;
+    const leather = r / (gg + 0.004) > rg0 * 1.22 && L < L0 * 0.9; // brown straps/holsters keep their colour
+    if (L < 0.16 || leather) { // webbing, pouches, rubber: only nudge toward the scheme
+      d[i] = (r * 0.8 + br * L * 0.5) * 255; d[i + 1] = (gg * 0.8 + bg * L * 0.5) * 255; d[i + 2] = (b * 0.8 + bb * L * 0.5) * 255;
+      continue;
+    }
+    let cr = br, cg = bg, cb = bb;
+    const v = n1[p] * 0.7 + n2[p] * 0.3;
+    if (camo[0] && v < 0.36) [cr, cg, cb] = camo[0];
+    else if (camo[1] && v > 0.66) [cr, cg, cb] = camo[1];
+    if (camo[2] && n2[p] > 0.8) [cr, cg, cb] = camo[2];
+    const shade = Math.min(1.6, L / (L0 * 1.15)); // keep folds, seams and dirt from the scan
+    d[i] = Math.min(255, cr * shade * 255); d[i + 1] = Math.min(255, cg * shade * 255); d[i + 2] = Math.min(255, cb * shade * 255);
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.flipY = src.flipY; t.anisotropy = 4;
+  t.wrapS = src.wrapS; t.wrapT = src.wrapT;
+  outfitTex.set(outfit.name, t);
+  return t;
+}
+
+// deterministic look per soldier: outfit, gear, visor, build
+export function soldierLook(team, seed) {
+  let s = (seed * 2654435761 + 12345) >>> 0;
+  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const list = OUTFITS[team === 'A' ? 'A' : 'B'];
+  return {
+    outfit: list[(seed + (team === 'A' ? 0 : 1)) % list.length],
+    pack: ['none', 'pack', 'radio', 'pack'][(rnd() * 4) | 0],
+    nvg: rnd() < 0.4, headset: rnd() < 0.7, pouches: rnd() < 0.6, holster: rnd() < 0.5,
+    visor: [0x0c0d10, 0x3a2a08, 0x1a2a20, 0x101828][(rnd() * 4) | 0],
+    build: 0.94 + rnd() * 0.1, width: 0.95 + rnd() * 0.1,
+  };
+}
+
 export class CharacterModel {
-  constructor(teamColor, weaponId, skin = 'default') {
+  constructor(teamColor, weaponId, skin = 'default', look = null) {
+    this.look = look;
     const base = charMats(teamColor);
     const M = { ...base, suit: base.suit.clone() };
     this.mats = M;
@@ -662,18 +756,23 @@ export class CharacterModel {
     const skin = cloneSkinned(S.gltf.scene);
     const tc = new THREE.Color(teamColor);
     const scheme = tc.b > tc.r ? 'a' : 'b'; // blue team: ranger green, red team / FFA: coyote brown
+    const L = this.look;
+    const uniform = L ? outfitTexture(L.outfit) : S.maps[scheme];
     const mats = [];
     skin.traverse((o) => {
       if (!o.isSkinnedMesh) return;
       const m = o.material.clone();
-      if (S.maps[scheme]) m.map = S.maps[scheme];
-      m.color.setRGB(1, 1, 1); m.roughness = /visor/i.test(m.name) ? 0.35 : 0.82; m.metalness = /visor/i.test(m.name) ? 0.5 : 0.0;
+      const visor = /visor/i.test(m.name);
+      if (uniform && !visor) m.map = uniform; else if (S.maps[scheme] && !visor) m.map = S.maps[scheme];
+      m.color.setRGB(1, 1, 1); m.roughness = visor ? 0.12 : 0.82; m.metalness = visor ? 0.75 : 0.0;
+      if (visor && L) { m.map = null; m.color.setHex(L.visor); }
       m.emissive = new THREE.Color(0); m.envMapIntensity = 0.9;
       o.material = m; mats.push(m);
       o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
     });
     const holder = new THREE.Group();
     holder.scale.setScalar(0.95);
+    if (L) holder.scale.set(0.95 * L.width, 0.95 * L.build, 0.95 * L.width);
     holder.add(skin);
     this.root.add(holder);
     const bones = {};
@@ -707,10 +806,59 @@ export class CharacterModel {
     };
     const armL = hang(bones.LeftArm, bones.LeftForeArm, -1), armR = hang(bones.RightArm, bones.RightForeArm, 1);
     this.skinRig = { holder, skin, bones, info, hipOff, mats, armL, armR, parentQ: new THREE.Quaternion() };
+    this.addGear(bones, teamColor);
     if (this.gun) this.gun.root.scale.setScalar(1.0);
     // a rifle hold that fits the scanned body's arm length: stock in the shoulder pocket
     this.gunMount.position.set(0.1, -0.03, -0.2);
     this.headOffsetY = 0;
+  }
+
+  // gear placed in rest pose (character space: facing -Z, feet at y=0) and then parented to the bones
+  addGear(bones, teamColor) {
+    const L = this.look;
+    this.root.updateMatrixWorld(true);
+    const at = (bone) => this.root.worldToLocal(bone.getWorldPosition(new THREE.Vector3()));
+    const put = (bone, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+      const m = new THREE.Mesh(geo, mat); m.castShadow = true;
+      const b = at(bone); m.position.set(b.x + x, b.y + y, b.z + z); m.rotation.set(rx, ry, rz);
+      this.root.add(m); m.updateMatrixWorld(true); bone.attach(m);
+      return m;
+    };
+    const fab = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 });
+    const metal = new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.35, metalness: 0.85 });
+    const tint = L ? new THREE.Color(...(L.outfit.base || (L.outfit.src === 'a' ? [0.4, 0.45, 0.33] : [0.55, 0.45, 0.32]))) : new THREE.Color(0x4a4f3a);
+    const gearMat = new THREE.MeshStandardMaterial({ color: tint.clone().multiplyScalar(0.5), roughness: 0.95 });
+    const team = new THREE.MeshStandardMaterial({ color: teamColor, roughness: 0.55, emissive: teamColor, emissiveIntensity: 0.18 });
+    const head = bones.Head, chest = bones.Spine2 || bones.Spine1 || bones.Spine;
+    // team armbands around both upper arms (the readable team cue)
+    for (const [arm, fore] of [[bones.LeftArm, bones.LeftForeArm], [bones.RightArm, bones.RightForeArm]]) {
+      if (!arm || !fore) continue;
+      const a = at(arm), f = at(fore), mid = a.clone().lerp(f, 0.42), dir = f.clone().sub(a).normalize();
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.06, 14, 1, true), team);
+      m.material.side = THREE.DoubleSide;
+      m.position.copy(mid); m.quaternion.setFromUnitVectors(_yAxis, dir);
+      this.root.add(m); m.updateMatrixWorld(true); arm.attach(m);
+    }
+    if (!L || !head || !chest) return;
+    // helmet: IR strobe in team colour, optional NVG mount, headset cups
+    put(head, new THREE.BoxGeometry(0.035, 0.02, 0.05), team, 0, 0.2, 0.05);
+    if (L.nvg) {
+      put(head, new THREE.BoxGeometry(0.06, 0.04, 0.03), metal, 0, 0.14, -0.15);
+      put(head, new THREE.CylinderGeometry(0.018, 0.02, 0.06, 10), metal, -0.025, 0.1, -0.19, Math.PI / 2);
+      put(head, new THREE.CylinderGeometry(0.018, 0.02, 0.06, 10), metal, 0.025, 0.1, -0.19, Math.PI / 2);
+    }
+    if (L.headset) for (const x of [-0.115, 0.115]) put(head, new THREE.CylinderGeometry(0.045, 0.045, 0.035, 14), fab(0x1d1f22), x, 0.03, 0.0, 0, 0, Math.PI / 2);
+    // back: assault pack or radio with whip antenna
+    if (L.pack !== 'none') {
+      put(chest, new RoundedBoxGeometry(0.3, L.pack === 'radio' ? 0.28 : 0.38, 0.15, 2, 0.04), gearMat, 0, -0.05, 0.2);
+      if (L.pack === 'radio') {
+        put(chest, new THREE.BoxGeometry(0.12, 0.2, 0.08), fab(0x24261f), 0.08, 0.02, 0.3);
+        put(chest, new THREE.CylinderGeometry(0.004, 0.006, 0.7, 6), metal, 0.11, 0.42, 0.3, 0, 0, -0.15);
+      } else put(chest, new RoundedBoxGeometry(0.22, 0.12, 0.08, 2, 0.03), gearMat, 0, -0.12, 0.3);
+    }
+    // front: extra mag pouches; hip: holster
+    if (L.pouches) for (const x of [-0.09, 0, 0.09]) put(chest, new RoundedBoxGeometry(0.075, 0.11, 0.05, 2, 0.015), gearMat, x, -0.17, -0.17);
+    if (L.holster && bones.RightUpLeg) put(bones.RightUpLeg, new RoundedBoxGeometry(0.06, 0.16, 0.1, 2, 0.02), fab(0x1b1c1e), 0.11, -0.1, 0);
   }
 
   retarget() {

@@ -5,6 +5,7 @@ import { Physics } from './physics.js';
 import { Effects, setBlood } from './effects.js';
 import { Player } from './player.js';
 import { Bot } from './bot.js';
+import { soldierLook } from './models.js';
 import { createMode } from './modes.js';
 import { raySphere, rayBox } from './collision.js';
 import { surfaceKind } from './textures.js';
@@ -61,7 +62,7 @@ export class Game {
     this.mode = createMode(this, opts);
     this.mode.setupTeams(this.player, this.bots);
     // re-tint bots for their final team
-    for (const b of this.bots) { this.scene.remove(b.model.root); b.model = new (b.model.constructor)(this.teamColor(b.team), b.weaponId); this.scene.add(b.model.root); b.model.root.visible = false; }
+    this.bots.forEach((b, i) => { this.scene.remove(b.model.root); b.model = new (b.model.constructor)(this.teamColor(b.team), b.weaponId, 'default', soldierLook(b.team, i + (b.team === 'A' ? 0 : 3))); this.scene.add(b.model.root); b.model.root.visible = false; });
     this.combatants = [this.player, ...this.bots];
 
     const lo = settings.loadout;

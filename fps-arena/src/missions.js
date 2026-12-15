@@ -112,74 +112,104 @@ export class Mission {
     this.plan();
   }
 
-  // pick objective sites: the farthest hardpoints from our spawn are enemy ground
+  // pick objective sites: the farthest hardpoints from our spawn are enemy ground. Every mission is a chain of
+  // 4-6 steps (recon, clearing guards, the main job, ambushes, holding the pickup) with radio calls between them.
   plan() {
-    const w = this.game.world, def = w.def, nav = w.nav;
+    const w = this.game.world, def = w.def, nav = w.nav, col = w.col;
     const sa = def.spawns.A, ax = sa.reduce((s, p) => s + p.x, 0) / sa.length, az = sa.reduce((s, p) => s + p.z, 0) / sa.length;
     const snap = (p, r = 4) => { const n = nav.find(p.x, p.y + 0.3, p.z, r); return n ? { x: n.x, y: n.y, z: n.z } : { x: p.x, y: p.y, z: p.z }; };
     const sites = [...def.hardpoints].sort((a, b) => Math.hypot(b.x - ax, b.z - az) - Math.hypot(a.x - ax, a.z - az));
-    const far = snap(sites[0]), far2 = snap(sites[1] || sites[0]);
+    const S = sites.map((q) => ({ ...snap(q), name: q.name }));
+    while (S.length < 4) S.push(S[S.length - 1]);
     const ex = snap({ x: ax, y: sa[0].y, z: az }, 8);
     this.extract = { ...ex, r: 4.5, name: 'EXTRAKTION' };
-    this.sites = { far: { ...far, name: sites[0].name }, far2: { ...far2, name: (sites[1] || sites[0]).name } };
-    const S = this.sites;
+    this.sites = { far: S[0], far2: S[1], far3: S[2], near: S[3] };
+    const E = this.extract, X = 'Extraktion';
+    // the helicopter needs open sky (rotor clearance)
+    const open = (q) => [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([dx, dz]) => !col.raycast(q.x + dx, q.y + 1.5, q.z + dz, 0, 1, 0, 60));
+    this.lzOk = open(E);
+    const ambushHome = (m) => m.ambush({ x: (S[0].x + E.x) / 2, y: E.y, z: (S[0].z + E.z) / 2 }, 'FUNK: Feindlicher Hinterhalt auf dem Rückweg!');
     switch (this.id) {
       case 'rescue':
         this.stages = [
-          { kind: 'hold', pos: S.far, r: 2.4, hold: 3, text: 'Finde und befreie die Geisel', act: 'BEFREIE GEISEL', where: S.far.name },
-          { kind: 'escort', pos: this.extract, r: 4.5, text: 'Bring die Geisel zur Extraktion', where: 'Extraktion' },
+          { kind: 'hold', pos: S[2], r: 2.4, hold: 4, contested: true, text: 'Befrage den Informanten', act: 'BEFRAGEN', where: S[2].name, prop: 'laptop', msg: 'GEISEL GEORTET', radio: `FUNK: Die Geisel wird bei ${S[0].name} festgehalten.` },
+          { kind: 'elim', pos: S[0], r: 16, need: 4, text: `Schalte die Wachen bei ${S[0].name} aus`, where: S[0].name, msg: 'WACHEN AUSGESCHALTET' },
+          { kind: 'hold', pos: S[0], r: 2.4, hold: 4, text: 'Befreie die Geisel', act: 'FESSELN LÖSEN', where: S[0].name, msg: 'GEISEL BEFREIT', done: (m) => { m.hostage.state = 'following'; } },
+          { kind: 'escort', pos: E, r: 4.5, text: 'Bring die Geisel zur Landezone', where: X, enter: ambushHome, msg: 'LANDEZONE ERREICHT' },
+          { kind: 'defend', pos: E, r: 9, time: 40, heli: this.lzOk, text: this.lzOk ? 'Sichert die Landezone, bis der Hubschrauber landet' : 'Sichert die Landezone, bis die Eskorte eintrifft', act: this.lzOk ? 'HUBSCHRAUBER' : 'ESKORTE', where: X, enter: (m) => m.ambush(E, 'FUNK: Feind rückt auf die Landezone vor!'), msg: 'EVAKUIERUNG' },
+          ...(this.lzOk ? [{ kind: 'board', pos: E, r: 3.5, text: 'Bring die Geisel in den Hubschrauber', where: X, hostage: true }] : []),
         ];
+        this.winReason = 'Geisel gerettet';
         break;
       case 'defuse':
-        this.stages = [{ kind: 'hold', pos: S.far, r: 2.2, hold: 7, contested: true, text: 'Entschärfe die Bombe', act: 'ENTSCHÄRFE', where: S.far.name }];
+        this.stages = [
+          { kind: 'hold', pos: S[2], r: 2.2, hold: 4, contested: true, text: 'Lade die Entschärfungscodes herunter', act: 'CODES LADEN', where: S[2].name, prop: 'laptop', msg: 'CODES GESICHERT', radio: `FUNK: Sprengsatz bei ${S[0].name} bestätigt.` },
+          { kind: 'hold', pos: S[0], r: 2.2, hold: 7, contested: true, text: 'Entschärfe Bombe A', act: 'ENTSCHÄRFE', where: S[0].name, prop: 'bomb', msg: 'BOMBE A ENTSCHÄRFT' },
+          { kind: 'hold', pos: S[1], r: 2.2, hold: 7, contested: true, limit: 110, text: 'Zweiter Sprengsatz! Entschärfe Bombe B', act: 'ENTSCHÄRFE', where: S[1].name, prop: 'bomb', msg: 'BOMBE B ENTSCHÄRFT', radio: 'FUNK: Zweite Bombe aktiviert – 110 Sekunden!', limitFail: 'Bombe B ist explodiert', enter: (m) => m.ambush(S[1], null) },
+          { kind: 'goto', pos: E, r: 4.5, text: 'Zieh dich zur Extraktion zurück', where: X, enter: ambushHome },
+        ];
+        this.winReason = 'Beide Bomben entschärft';
         break;
       case 'intel':
         this.stages = [
-          { kind: 'hold', pos: S.far2, r: 2.2, hold: 5, contested: true, text: 'Lade die Daten vom ersten Terminal', act: 'DOWNLOAD', where: S.far2.name },
-          { kind: 'hold', pos: S.far, r: 2.2, hold: 5, contested: true, text: 'Lade die Daten vom zweiten Terminal', act: 'DOWNLOAD', where: S.far.name },
-          { kind: 'goto', pos: this.extract, r: 4.5, text: 'Bring die Daten zur Extraktion', where: 'Extraktion' },
+          { kind: 'hold', pos: S[2], r: 2.2, hold: 5, contested: true, text: 'Lade die Daten vom ersten Terminal', act: 'DOWNLOAD', where: S[2].name, prop: 'terminal', msg: 'TERMINAL 1/3' },
+          { kind: 'hold', pos: S[1], r: 2.2, hold: 5, contested: true, text: 'Lade die Daten vom zweiten Terminal', act: 'DOWNLOAD', where: S[1].name, prop: 'terminal', msg: 'TERMINAL 2/3' },
+          { kind: 'hold', pos: S[0], r: 2.2, hold: 5, contested: true, text: 'Knacke den Hauptserver', act: 'ENTSCHLÜSSELN', where: S[0].name, prop: 'terminal', msg: 'SERVER GEKNACKT' },
+          { kind: 'defend', pos: S[0], r: 8, time: 35, text: 'Upload läuft – verteidige den Server', act: 'UPLOAD', where: S[0].name, enter: (m) => m.ambush(S[0], 'FUNK: Sie haben den Hack bemerkt – Feind im Anmarsch!'), msg: 'UPLOAD FERTIG' },
+          { kind: 'goto', pos: E, r: 4.5, text: 'Bring die Festplatte zur Extraktion', where: X, enter: ambushHome },
         ];
+        this.winReason = 'Daten in Sicherheit';
+        break;
+      case 'hvt':
+        this.stages = [
+          { kind: 'hold', pos: S[2], r: 2.4, hold: 4, contested: true, text: 'Durchsuche das Lager nach seinem Versteck', act: 'DURCHSUCHEN', where: S[2].name, prop: 'laptop', msg: 'VERSTECK GEFUNDEN', radio: `FUNK: Der Kommandant ist bei ${S[0].name}.` },
+          { kind: 'elim', pos: S[0], r: 16, need: 3, text: 'Schalte die Leibwache aus', where: S[0].name, msg: 'LEIBWACHE AUSGESCHALTET' },
+          { kind: 'kill', pos: S[0], r: 6, text: 'Schalte den Kommandanten aus', where: S[0].name, msg: 'KOMMANDANT AUSGESCHALTET' },
+          { kind: 'hold', pos: S[0], r: 2.2, hold: 2.5, text: 'Identifiziere die Leiche', act: 'FOTO', where: S[0].name, atBody: true, msg: 'ZIEL BESTÄTIGT' },
+          { kind: 'goto', pos: E, r: 4.5, text: 'Zurück zur Extraktion', where: X, enter: ambushHome },
+        ];
+        this.winReason = 'Zielperson ausgeschaltet';
         break;
       case 'heist':
         this.stages = [
-          { kind: 'hold', pos: S.far, r: 2.2, hold: 3, contested: true, text: 'Setz den Bohrer am Tresor an', act: 'BOHRER ANSETZEN', where: S.far.name },
-          { kind: 'drill', pos: S.far, r: 2.4, time: 35, text: 'Schütze den Bohrer', act: 'BOHRER LÄUFT', where: S.far.name },
-          { kind: 'loot', pos: S.far, r: 2.4, need: 2, text: 'Bring die Geldsäcke zum Fluchtwagen', where: S.far.name },
+          { kind: 'hold', pos: S[1], r: 2.2, hold: 4, contested: true, text: 'Schalte die Alarmanlage ab', act: 'KABEL KAPPEN', where: S[1].name, prop: 'fusebox', msg: 'ALARM AUS', radio: 'FUNK: Kameras sind tot. Ab zum Tresor.' },
+          { kind: 'hold', pos: S[0], r: 2.2, hold: 3, contested: true, text: 'Setz den Bohrer am Tresor an', act: 'BOHRER ANSETZEN', where: S[0].name, msg: 'BOHRER LÄUFT', done: (m) => { m.prop.userData.drill.visible = true; m.drillJam = 0; m.nextJam = 9 + Math.random() * 5; } },
+          { kind: 'drill', pos: S[0], r: 2.4, time: 45, text: 'Schütze den Bohrer', act: 'BOHRER LÄUFT', where: S[0].name, enter: (m) => m.ambush(S[0], 'FUNK: Wachdienst rückt an!'), msg: 'TRESOR OFFEN' },
+          { kind: 'loot', pos: S[0], r: 2.4, need: 3, text: 'Bring die Geldsäcke zum Fluchtwagen', where: S[0].name, msg: 'BEUTE VERLADEN' },
+          { kind: 'defend', pos: E, r: 8, time: 30, text: 'Der Wagen wird beladen – halte die Polizei auf', act: 'MOTOR LÄUFT', where: 'Fluchtwagen', enter: (m) => m.ambush(E, 'FUNK: Polizei-Zugriff! Haltet sie auf!') },
         ];
+        this.winReason = 'Beute gesichert';
         break;
       case 'sabotage':
         this.stages = [
-          { kind: 'hold', pos: S.far2, r: 2.4, hold: 4, contested: true, text: 'Bring die erste Sprengladung an', act: 'LADUNG ANBRINGEN', where: S.far2.name, charge: 0 },
-          { kind: 'hold', pos: S.far, r: 2.4, hold: 4, contested: true, text: 'Bring die zweite Sprengladung an', act: 'LADUNG ANBRINGEN', where: S.far.name, charge: 1 },
-          { kind: 'goto', pos: this.extract, r: 4.5, text: 'Zieh dich zur Extraktion zurück', where: 'Extraktion', waitCharges: true },
+          { kind: 'hold', pos: S[2], r: 2.4, hold: 4, contested: true, text: 'Bring die erste Sprengladung an', act: 'LADUNG ANBRINGEN', where: S[2].name, charge: 0, msg: 'LADUNG 1 SCHARF' },
+          { kind: 'hold', pos: S[1], r: 2.4, hold: 4, contested: true, text: 'Bring die zweite Sprengladung an', act: 'LADUNG ANBRINGEN', where: S[1].name, charge: 1, msg: 'LADUNG 2 SCHARF' },
+          { kind: 'elim', pos: S[0], r: 16, need: 3, text: `Räume das Tanklager bei ${S[0].name}`, where: S[0].name, msg: 'TANKLAGER FREI' },
+          { kind: 'hold', pos: S[0], r: 2.4, hold: 5, contested: true, text: 'Verdrahte den Haupttank', act: 'VERDRAHTEN', where: S[0].name, charge: 2, msg: 'HAUPTLADUNG SCHARF' },
+          { kind: 'goto', pos: E, r: 4.5, text: 'Raus da – zur Extraktion', where: X, waitCharges: true, enter: ambushHome },
         ];
+        this.winReason = 'Tanklager zerstört';
         break;
       case 'holdout': {
-        // the helicopter needs open sky over the position (rotor clearance): prefer a mid-distance site with sky
-        const col = w.col;
-        const open = (q) => [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([dx, dz]) => !col.raycast(q.x + dx, q.y + 1.5, q.z + dz, 0, 1, 0, 60));
-        const mi = Math.floor(sites.length / 2);
-        const order = sites.map((q, i) => ({ q, i })).sort((a, b) => Math.abs(a.i - mi) - Math.abs(b.i - mi));
-        let pick = order.find(({ q }) => open(snap(q)));
-        const base = pick ? pick.q : (open(ex) ? { ...ex, name: 'Landezone' } : sites[mi] || sites[0]);
-        const mid = snap(base);
-        this.heliOk = !!pick || open(ex);
-        this.sites.mid = { ...mid, name: base.name || 'Landezone' };
+        const mi = Math.floor(S.length / 2);
+        const order = S.map((q, i) => ({ q, i })).sort((a, b) => Math.abs(a.i - mi) - Math.abs(b.i - mi));
+        const pick = order.find(({ q }) => open(q));
+        const base = pick ? pick.q : (this.lzOk ? { ...E, name: 'Landezone' } : S[mi]);
+        this.heliOk = !!pick || this.lzOk;
+        const M = this.sites.mid = { ...base, name: base.name || 'Landezone' };
+        const wave = (n, time, last) => ({ kind: 'defend', pos: M, r: 9, time, heli: last && this.heliOk, text: last ? (this.heliOk ? 'Letzte Welle – haltet durch, bis der Hubschrauber landet' : 'Letzte Welle – haltet durch') : `Welle ${n} – halte die Stellung`, act: `WELLE ${n}`, where: M.name, enter: (m) => m.ambush(M, `FUNK: Welle ${n} im Anmarsch!`), msg: `WELLE ${n} ABGEWEHRT` });
+        const resupply = { kind: 'goto', pos: { ...M }, r: 2.2, text: 'Hol Munition aus der Kiste', where: 'Munitionskiste', crate: true, done: (m) => m.resupply(), msg: 'MUNITION AUFGEFÜLLT' };
         this.stages = [
-          { kind: 'goto', pos: this.sites.mid, r: 5, text: 'Erreiche die Stellung', where: this.sites.mid.name, advance: true },
-          { kind: 'defend', pos: this.sites.mid, r: 9, time: 150, text: this.heliOk ? 'Halte die Stellung, bis der Hubschrauber kommt' : 'Halte die Stellung, bis Verstärkung eintrifft', act: this.heliOk ? 'HUBSCHRAUBER IM ANFLUG' : 'VERSTÄRKUNG IM ANFLUG', where: this.sites.mid.name },
-          this.heliOk ? { kind: 'board', pos: this.sites.mid, r: 3.5, text: 'Steig in den Hubschrauber', where: this.sites.mid.name }
-            : { kind: 'goto', pos: this.extract, r: 4.5, text: 'Verstärkung da – zieh dich zur Extraktion zurück', where: 'Extraktion' },
+          { kind: 'goto', pos: M, r: 5, text: 'Erreiche die Stellung', where: M.name, msg: 'STELLUNG ERREICHT', radio: 'FUNK: Baut euch auf, sie kommen in Wellen.' },
+          wave(1, 55), resupply, wave(2, 60), { ...resupply, pos: { ...M } }, wave(3, 60, true),
+          this.heliOk ? { kind: 'board', pos: M, r: 3.5, text: 'Steig in den Hubschrauber', where: M.name }
+            : { kind: 'goto', pos: E, r: 4.5, text: 'Verstärkung da – zieh dich zur Extraktion zurück', where: X },
         ];
+        this.winReason = 'Evakuierung erfolgreich';
         break;
       }
-      case 'hvt':
-        this.stages = [
-          { kind: 'kill', pos: S.far, r: 6, text: 'Schalte den Kommandanten aus', where: S.far.name },
-          { kind: 'goto', pos: this.extract, r: 4.5, text: 'Zurück zur Extraktion', where: 'Extraktion' },
-        ];
-        break;
     }
+    // in the stage chain, a step that is the last one wins the mission
   }
 
   get stage() { return this.stages[this.stageI]; }
@@ -200,14 +230,51 @@ export class Mission {
     const g = this.game;
     this.beacon = makeBeacon();
     g.scene.add(this.beacon);
+    this.props = [];
+    for (const st of this.stages) if (st.prop) { st.obj = this.makeProp(st.prop, st.pos); this.props.push(st.obj); }
     if (this.id === 'rescue') this.hostage = new Hostage(g, this.sites.far);
-    if (this.id === 'defuse') this.prop = this.makeProp('bomb', this.sites.far);
-    if (this.id === 'intel') { this.prop = this.makeProp('terminal', this.sites.far2); this.prop2 = this.makeProp('terminal', this.sites.far); }
     if (this.id === 'heist') { this.prop = this.makeProp('vault', this.sites.far); this.van = this.makeProp('van', this.extract); this.bags = 0; this.dropped = null; }
-    if (this.id === 'sabotage') { this.tanks = [this.makeProp('tank', this.sites.far2), this.makeProp('tank', this.sites.far)]; this.charges = [null, null]; }
+    if (this.id === 'sabotage') { this.tanks = []; this.charges = []; for (const st of this.stages) if (st.charge !== undefined) { this.tanks[st.charge] = this.makeProp('tank', st.pos); this.charges[st.charge] = null; } }
+    if (this.id === 'holdout') {
+      // ammo crates next to the position
+      for (const st of this.stages) if (st.crate) {
+        const n = g.world.nav.find(st.pos.x + 2.5, st.pos.y + 0.3, st.pos.z + 1.5, 3) || st.pos;
+        st.pos.x = n.x; st.pos.y = n.y; st.pos.z = n.z;
+      }
+      const c = this.stages.find((st) => st.crate);
+      if (c) { this.crate = this.makeProp('crate', c.pos); this.props.push(this.crate); }
+    }
     if (this.hvt) this.game.spawn(this.hvt);
+    this.enterStage();
     this.placeBeacon();
     g.hud.banner(this.cfg.name.toUpperCase(), this.stage.text, 'win');
+  }
+
+  // enemy reinforcements: dead defenders come back right away near `at` (out of sight), the living ones converge
+  ambush(at, radio) {
+    const g = this.game;
+    this.ambushAt = { x: at.x, y: at.y, z: at.z, until: g.time + 10 };
+    let k = 0;
+    for (const r of g.respawns) if (!r.c.isPlayer && r.c.team === 'B' && r.c !== this.hvt) r.t = Math.min(r.t, 0.4 + (k++) * 0.5);
+    for (const b of g.bots) if (b.team === 'B' && b !== this.hvt) { this.focus.set(b, true); b._focusUntil = g.time + 20; }
+    if (radio) g.hud.message(radio, 'warn');
+  }
+
+  resupply() {
+    const p = this.game.player;
+    for (const gun of p.slots) if (gun) gun.refill();
+    p.equipCount = Math.max(p.equipCount, 2);
+    p.health = p.maxHealth;
+  }
+
+  enterStage() {
+    const s = this.stage;
+    if (!s) return;
+    this.stageKills = 0;
+    this.stageTime = s.limit || 0;
+    if (s.atBody && this.hvtBody) Object.assign(s.pos, this.hvtBody);
+    if (s.radio) this.game.hud.message(s.radio, 'level');
+    s.enter?.(this);
   }
 
   makeProp(kind, at) {
@@ -215,7 +282,27 @@ export class Mission {
     const dark = new THREE.MeshStandardMaterial({ color: 0x23272c, roughness: 0.55, metalness: 0.6 });
     const glow = new THREE.MeshBasicMaterial({ color: kind === 'terminal' ? 0x46e0ff : 0xff3a2a });
     const steel = () => new THREE.MeshStandardMaterial({ color: 0x8d9298, roughness: 0.28, metalness: 1 });
-    if (kind === 'vault') {
+    if (kind === 'laptop' || kind === 'fusebox' || kind === 'crate') {
+      const tbl = new THREE.MeshStandardMaterial({ color: kind === 'crate' ? 0x4b5236 : 0x3a3f46, roughness: 0.7, metalness: kind === 'crate' ? 0.1 : 0.5 });
+      if (kind === 'laptop') {
+        const table = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.7), new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.7 })); table.position.y = 0.76;
+        for (const [x, z] of [[-0.5, -0.3], [0.5, -0.3], [-0.5, 0.3], [0.5, 0.3]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.76, 0.05), dark); l.position.set(x, 0.38, z); grp.add(l); }
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.25), dark); base.position.set(0, 0.8, 0.05);
+        const lid = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.015), dark); lid.position.set(0, 0.93, -0.08); lid.rotation.x = -0.25;
+        const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.2), new THREE.MeshBasicMaterial({ color: 0x46e0ff })); scr.position.set(0, 0.93, -0.071); scr.rotation.x = -0.25; scr.rotation.y = Math.PI; scr.position.z += 0.0;
+        const scr2 = scr.clone(); scr2.rotation.y = 0; scr2.position.z = -0.089 + 0.025;
+        grp.add(table, base, lid, scr2); grp.userData.led = scr2;
+      } else if (kind === 'fusebox') {
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.2, 0.3), tbl); box.position.y = 1.0;
+        const led = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.02), glow); led.position.set(0, 1.45, 0.16);
+        for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.0, 6), new THREE.MeshStandardMaterial({ color: [0xb02020, 0x1a1a1a, 0x2050b0][i], roughness: 0.6 })); c.position.set(-0.2 + i * 0.2, 0.0 + 0.5 - 0.5, 0.05); c.position.y = 0.4; grp.add(c); }
+        grp.add(box, led); grp.userData.led = led;
+      } else {
+        for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.35, 0.5), tbl); b.position.set(0, 0.18 + i * 0.36, 0); b.rotation.y = i * 0.2; grp.add(b); }
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.06, 0.52), new THREE.MeshStandardMaterial({ color: 0xd8b030, roughness: 0.6 })); stripe.position.y = 0.55; stripe.rotation.y = 0.2;
+        grp.add(stripe); grp.userData.led = stripe;
+      }
+    } else if (kind === 'vault') {
       // free-standing vault door with spoked wheel, drill on a stand in front of it
       const door = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.28, 40), steel()); door.rotation.x = Math.PI / 2; door.position.set(0, 1.05, 0);
       const frame = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.3, 0.35), new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.5, metalness: 0.7 })); frame.position.set(0, 1.15, -0.12);
@@ -279,12 +366,13 @@ export class Mission {
     const s = this.stage;
     if (!s) return null;
     if (s.kind === 'escort' && this.hostage && this.hostage.state !== 'following') return { ...this.hostage.pos, r: 2.4 };
+    if (s.kind === 'board' && s.hostage && this.hostage && this.hostage.state !== 'following') return { ...this.hostage.pos, r: 2.4 };
     if (s.kind === 'kill' && this.hvt && this.hvt.alive) return { x: this.hvt.pos.x, y: this.hvt.pos.y, z: this.hvt.pos.z, r: 3 };
     if (s.kind === 'loot') {
       if (this.game.player.carry) return { ...this.extract, r: this.extract.r };
       if (this.dropped) return { ...this.dropped, r: 1.6 };
     }
-    return { ...s.pos, r: s.r };
+    return { ...s.pos, r: s.kind === 'elim' ? 6 : s.r };
   }
 
   placeBeacon() {
@@ -300,6 +388,18 @@ export class Mission {
   spawnPoint(c) {
     // the commander stays at his post
     if (c === this.hvt) return { ...this.sites.far, yaw: 0 };
+    const A = this.ambushAt, g = this.game;
+    if (A && c.team === 'B' && g.time < A.until) {
+      const p = g.player, nav = g.world.nav, col = g.world.col;
+      for (let k = 0; k < 14; k++) {
+        const a = Math.random() * Math.PI * 2, d = 14 + Math.random() * 10;
+        const n = nav.find(A.x + Math.cos(a) * d, A.y + 0.5, A.z + Math.sin(a) * d, 3);
+        if (!n || Math.abs(n.y - A.y) > 4) continue;
+        if (Math.hypot(n.x - p.pos.x, n.z - p.pos.z) < 10) continue;
+        if (p.alive && col.lineOfSight({ x: p.pos.x, y: p.pos.y + 1.6, z: p.pos.z }, { x: n.x, y: n.y + 1.5, z: n.z })) continue;
+        return { x: n.x, y: n.y, z: n.z, yaw: Math.atan2(-(A.x - n.x), -(A.z - n.z)) };
+      }
+    }
     return null;
   }
   respawnDelay(c) {
@@ -311,7 +411,7 @@ export class Mission {
     if (bot === this.hvt) return { ...this.sites.far, r: 4 };
     let f = this.focus.get(bot);
     if (f === undefined || this.game.time > (bot._focusUntil || 0)) {
-      f = Math.random() < (bot.team === 'B' ? (this.id === 'holdout' && this.stageI >= 1 ? 0.92 : 0.6) : 0.55);
+      f = Math.random() < (bot.team === 'B' ? (this.stage && this.stage.kind === 'defend' ? 0.92 : 0.6) : 0.55);
       bot._focusUntil = this.game.time + 10 + Math.random() * 10;
       this.focus.set(bot, f);
     }
@@ -321,6 +421,8 @@ export class Mission {
   }
   onKill(killer, victim) {
     if (killer && killer !== victim && killer.team !== victim.team) this.kills[killer.team]++;
+    if (victim.team === 'B' && killer && killer.team === 'A' && this.stage && this.stage.kind === 'elim' && Math.hypot(victim.pos.x - this.stage.pos.x, victim.pos.z - this.stage.pos.z) < this.stage.r + 6) this.stageKills++;
+    if (victim === this.hvt) this.hvtBody = { x: victim.pos.x, y: victim.pos.y, z: victim.pos.z };
     if (victim.isPlayer) {
       this.lives--;
       if (victim.carry) { victim.carry = false; this.dropped = { x: victim.pos.x, y: victim.pos.y, z: victim.pos.z }; this.game.hud.message('GELDSACK VERLOREN', 'warn'); }
@@ -328,7 +430,7 @@ export class Mission {
       if (this.lives <= 0) { this.fail('Keine Leben mehr'); return; }
       this.game.hud.message(`${this.lives} ${this.lives === 1 ? 'LEBEN' : 'LEBEN'} ÜBRIG`, 'warn');
     }
-    if (victim === this.hvt && this.stage && this.stage.kind === 'kill') this.advance('KOMMANDANT AUSGESCHALTET');
+    if (victim === this.hvt && this.stage && this.stage.kind === 'kill') this.advance(this.stage.msg);
   }
 
   inside(c, t) { return c.alive && Math.hypot(c.pos.x - t.x, c.pos.z - t.z) < t.r && Math.abs(c.pos.y - t.y) < 2.6; }
@@ -343,26 +445,35 @@ export class Mission {
       this.hostage.update(dt);
     }
     this.contested = false;
+    if (this.stageTime > 0) {
+      this.stageTime -= dt;
+      if (this.stageTime <= 0) { this.fail(s.limitFail || 'Die Zeit ist abgelaufen'); return; }
+    }
     if (s.kind === 'hold') {
       const here = this.inside(p, { ...s.pos, r: s.r });
       const enemiesNear = s.contested && g.bots.some((b) => b.alive && b.team === 'B' && Math.hypot(b.pos.x - s.pos.x, b.pos.z - s.pos.z) < 6);
       this.contested = here && enemiesNear;
       if (here && !enemiesNear) this.progress = Math.min(1, this.progress + dt / s.hold);
       else if (!here) this.progress = Math.max(0, this.progress - dt / (s.hold * 3));
-      if (this.progress >= 1 && s.charge !== undefined) { this.armCharge(s.charge); this.advance('LADUNG SCHARF'); }
-      else if (this.progress >= 1 && this.id === 'heist') { this.prop.userData.drill.visible = true; this.drillJam = 0; this.nextJam = 9 + Math.random() * 5; this.advance('BOHRER LÄUFT'); }
-      else if (this.progress >= 1) {
-        if (this.id === 'rescue') { this.hostage.state = 'following'; audio.announce('capture'); this.advance('GEISEL BEFREIT'); }
-        else if (this.id === 'defuse') this.win('Bombe entschärft');
-        else this.advance('DATEN GESICHERT');
+      if (this.progress >= 1) {
+        if (s.charge !== undefined) this.armCharge(s.charge);
+        if (s.obj) s.obj.userData.led.material = new THREE.MeshBasicMaterial({ color: 0x40ff80 });
+        s.done?.(this);
+        this.advance(s.msg);
       }
+    } else if (s.kind === 'elim') {
+      this.progress = Math.min(1, this.stageKills / s.need);
+      // no defenders left around the site counts as cleared too
+      const left = g.bots.some((b) => b.alive && b.team === 'B' && b !== this.hvt && Math.hypot(b.pos.x - s.pos.x, b.pos.z - s.pos.z) < s.r);
+      if (this.stageKills >= s.need || (!left && this.inside(p, { ...s.pos, r: 8 }))) this.advance(s.msg);
+    } else if (s.kind === 'kill') {
+      if (this.hvt && !this.hvt.alive) this.advance(s.msg);
     } else if (s.kind === 'escort') {
-      if (this.hostage && this.hostage.state === 'following' && this.inside(this.hostage, { ...s.pos, r: s.r }) && this.inside(p, { ...s.pos, r: s.r + 2 })) this.win('Geisel gerettet');
+      if (this.hostage && this.hostage.state === 'following' && this.inside(this.hostage, { ...s.pos, r: s.r }) && this.inside(p, { ...s.pos, r: s.r + 2 })) this.advance(s.msg);
     } else if (s.kind === 'goto') {
       if (this.inside(p, { ...s.pos, r: s.r })) {
-        if (s.advance) this.advance('STELLUNG ERREICHT');
-        else if (s.waitCharges && this.charges.some((c) => c && c.t > 0)) { if (!this.waitMsg) { this.waitMsg = true; g.hud.message('WARTE AUF DIE DETONATION', 'level'); } }
-        else this.win(this.id === 'intel' ? 'Daten in Sicherheit' : this.id === 'sabotage' ? 'Tanks zerstört' : 'Auftrag ausgeführt');
+        if (s.waitCharges && this.charges.some((c) => c && c.t > 0)) { if (!this.waitMsg) { this.waitMsg = true; g.hud.message('WARTE AUF DIE DETONATION', 'level'); } }
+        else { s.done?.(this); this.advance(s.msg); }
       }
     } else if (s.kind === 'drill') this.updateDrill(dt, s);
     else if (s.kind === 'loot') this.updateLoot(dt, s);
@@ -370,10 +481,13 @@ export class Mission {
       const here = this.inside(p, { ...s.pos, r: s.r });
       if (here) this.progress = Math.min(1, this.progress + dt / s.time);
       else if (!this.outMsg || g.time - this.outMsg > 6) { this.outMsg = g.time; g.hud.message('ZURÜCK ZUR STELLUNG', 'warn'); }
-      if (this.progress > 0.78 && !this.heli && this.heliOk) this.heli = this.makeHeli(s.pos);
-      if (this.progress >= 1) this.advance(this.heliOk ? 'HUBSCHRAUBER GELANDET' : 'STELLUNG GEHALTEN');
+      // reinforcements keep coming during a defence
+      if (this.ambushAt && g.time > this.ambushAt.until - 2) this.ambushAt.until = g.time + 10;
+      if (s.heli && this.progress > 0.5 && !this.heli) this.heli = this.makeHeli(s.pos);
+      if (this.progress >= 1) { this.ambushAt = null; this.advance(s.msg); }
     } else if (s.kind === 'board') {
-      if (this.inside(p, { ...s.pos, r: s.r })) this.win('Evakuierung erfolgreich');
+      const hOk = !s.hostage || !this.hostage || (this.hostage.state === 'following' && this.inside(this.hostage, { ...s.pos, r: s.r + 3 }));
+      if (this.inside(p, { ...s.pos, r: s.r }) && hOk) this.advance(null);
     }
     if (this.charges) this.updateCharges(dt);
     if (this.heli) this.updateHeli(dt);
@@ -391,7 +505,8 @@ export class Mission {
       const c = this.contested ? 0xff4a3a : AMBER;
       beam.material.color.setHex(c); ring.material.color.setHex(c); disc.material.color.setHex(c);
     }
-    for (const pr of [this.prop, this.prop2]) if (pr && this.id !== 'heist') pr.userData.led.material.color.setHex(Math.sin(g.time * (this.id === 'defuse' ? 9 : 3)) > 0 ? (this.id === 'defuse' ? 0xff3a2a : 0x46e0ff) : 0x202020);
+    const cur = this.stage && this.stage.obj;
+    if (cur && cur.userData.led.material.color) cur.userData.led.material.color.setHex(Math.sin(g.time * (this.stage.prop === 'bomb' ? 9 : 3)) > 0 ? (this.stage.prop === 'bomb' || this.stage.prop === 'fusebox' ? 0xff3a2a : 0x46e0ff) : 0x202020);
   }
 
   // ---- heist: the drill runs by itself, jams now and then, and guards next to it stop it
@@ -412,7 +527,7 @@ export class Mission {
       this.nextJam -= dt;
       if (this.nextJam <= 0 && this.progress < 0.9) { this.nextJam = 9 + Math.random() * 7; if (Math.random() < 0.6) { this.drillJam = 1; g.hud.message('BOHRER KLEMMT – REPARIEREN', 'warn'); } }
     }
-    if (this.progress >= 1) { d.drill.visible = false; d.bags.visible = true; this.advance('TRESOR OFFEN'); }
+    if (this.progress >= 1) { d.drill.visible = false; d.bags.visible = true; this.advance(s.msg); }
   }
 
   updateLoot(dt, s) {
@@ -428,7 +543,7 @@ export class Mission {
       p.carry = false; this.bags++;
       this.progress = this.bags / s.need;
       audio.announce('capture');
-      if (this.bags >= s.need) { this.win('Beute gesichert'); return; }
+      if (this.bags >= s.need) { this.advance(s.msg); return; }
       g.hud.message(`GELDSACK ${this.bags}/${s.need} IM WAGEN`, 'level');
     }
   }
@@ -443,7 +558,7 @@ export class Mission {
   updateCharges(dt) {
     const g = this.game;
     for (const c of this.charges) {
-      if (!c || c.t <= 0) continue;
+      if (!c || c.t <= 0 || !c.tank) continue;
       c.t -= dt;
       c.tank.userData.led.material.color.setHex(Math.sin(g.time * (c.t < 4 ? 22 : 8)) > 0 ? 0xff3a2a : 0x200505);
       if (c.t <= 0) {
@@ -501,9 +616,9 @@ export class Mission {
   advance(msg) {
     this.stageI++; this.progress = 0;
     audio.announce('capture');
-    if (!this.stage) { this.win('Auftrag ausgeführt'); return; }
-    this.game.hud.banner(msg, this.stage.text, 'win');
-    if (this.id === 'intel' && this.stageI === 1 && this.prop) this.prop.userData.led.material = new THREE.MeshBasicMaterial({ color: 0x40ff80 });
+    if (!this.stage) { this.win(this.winReason || 'Auftrag ausgeführt'); return; }
+    this.game.hud.banner(msg || 'NÄCHSTES ZIEL', this.stage.text, 'win');
+    this.enterStage();
     for (const b of this.game.bots) if (b.goalKind === 'objective') b.pickRoam();
   }
 
@@ -523,8 +638,8 @@ export class Mission {
       type: 'mission', label: this.cfg.name.toUpperCase(), a: this.kills.A, b: this.kills.B, time: this.timeLeft,
       lives: this.lives, step: Math.min(this.stageI + 1, this.stages.length), steps: this.stages.length,
       text: s ? (s.kind === 'loot' ? `${s.text} (${this.bags}/${s.need})` : s.text) : '', where: s ? (s.kind === 'loot' && this.game.player.carry ? 'Fluchtwagen' : s.where) : '',
-      act: s ? (s.kind === 'drill' && this.drillJam ? 'BOHRER KLEMMT' : s.kind === 'defend' ? `${s.act} ${Math.ceil((1 - this.progress) * s.time)}s` : s.kind === 'hold' || s.kind === 'drill' ? s.act : '') : '',
-      progress: s && (s.kind === 'hold' || s.kind === 'drill' || s.kind === 'defend' || s.kind === 'loot') ? this.progress : null, contested: this.contested,
+      act: s ? (s.kind === 'drill' && this.drillJam ? 'BOHRER KLEMMT' : s.kind === 'defend' ? `${s.act} ${Math.ceil((1 - this.progress) * s.time)}s` : s.kind === 'elim' ? `${this.stageKills}/${s.need} AUSGESCHALTET` : s.kind === 'hold' || s.kind === 'drill' ? (this.stageTime > 0 ? `${s.act} · ${Math.ceil(this.stageTime)}s` : s.act) : '') : '',
+      progress: s && (s.kind === 'hold' || s.kind === 'drill' || s.kind === 'defend' || s.kind === 'loot' || s.kind === 'elim') ? this.progress : null, contested: this.contested,
       zone: t ? { pos: t, state: 'obj', name: s.where } : null, target: t,
     };
   }
@@ -533,7 +648,7 @@ export class Mission {
     const sc = this.game.scene;
     if (this.beacon) sc.remove(this.beacon);
     if (this.hostage) this.hostage.dispose();
-    for (const pr of [this.prop, this.prop2, this.van, this.heli, ...(this.tanks || [])]) if (pr) sc.remove(pr);
+    for (const pr of [this.prop, this.van, this.heli, ...(this.tanks || []), ...(this.props || [])]) if (pr) sc.remove(pr);
     if (this.game.player) this.game.player.carry = false;
   }
 }

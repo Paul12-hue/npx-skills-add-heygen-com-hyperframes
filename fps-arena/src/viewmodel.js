@@ -21,7 +21,10 @@ export class ViewModel {
     this.scene.environmentIntensity = 0.55;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1.4);
     this.dir = new THREE.DirectionalLight(0xffffff, 1.6); this.dir.position.set(-1, 2, 1);
-    this.scene.add(this.hemi, this.dir);
+    // a top-front "spec" light that lays a bright highlight along the receiver, rail and barrel
+    this.spec = new THREE.DirectionalLight(0xffffff, 1.4); this.spec.position.set(0.4, 1.6, -1.8);
+    this.rim = new THREE.DirectionalLight(0xdfe8ff, 0.8); this.rim.position.set(1.5, 0.4, 0.6);
+    this.scene.add(this.hemi, this.dir, this.spec, this.rim);
     this.holder = new THREE.Group(); // sway/bob/pose
     this.scene.add(this.holder);
     this.models = [null, null];
@@ -308,8 +311,11 @@ export class ViewModel {
 
   setLighting(theme, envMap) {
     // reflections on the gun match the map's sky when available
-    this.scene.environment = envMap || this.roomEnv;
-    this.scene.environmentIntensity = envMap ? (theme.indoor ? 0.45 : theme.night ? 0.7 : 0.8) : 0.55;
+    // studio-style reflections (soft light panels) make the metal read as metal; tinted by the map through the lights
+    this.scene.environment = this.roomEnv;
+    this.scene.environmentIntensity = theme.night ? 0.4 : theme.indoor ? 0.65 : 0.85;
+    void envMap;
+    this.spec.color.setHex(theme.sunColor); this.spec.intensity = theme.night ? 0.6 : theme.indoor ? 1.0 : 1.5;
     this.hemi.color.setHex(theme.hemi[0]); this.hemi.groundColor.setHex(theme.hemi[1]);
     this.hemi.intensity = theme.hemiI * 1.1;
     this.dir.color.setHex(theme.sunColor); this.dir.intensity = Math.min(2.2, theme.sunI * 0.7);

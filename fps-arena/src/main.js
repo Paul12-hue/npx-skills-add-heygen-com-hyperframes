@@ -15,7 +15,7 @@ import { MODES } from './config.js';
 import { Graphics } from './gfx.js';
 import { setTextureQuality } from './textures.js';
 import { Assets } from './assets.js';
-import { CharacterModel } from './models.js';
+import { CharacterModel, soldierLook } from './models.js';
 import { TEAM_COLORS } from './config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -119,8 +119,9 @@ class App {
     this.menuShot = { s, fx, fz, rx, rz, dist };
     const face = Math.atan2(fx, fz); // yaw that looks back at the camera
     const team = TEAM_COLORS ? TEAM_COLORS.A : 0x3aa0ff;
+    let mi = (Math.random() * 5) | 0;
     const mk = (weapon, ox, oz, yaw, crouch) => {
-      const model = new CharacterModel(team, weapon);
+      const model = new CharacterModel(team, weapon, 'default', soldierLook('A', mi++));
       this.menuScene.add(model.root);
       const op = { model, x: s.x + fx * oz + rx * ox, z: s.z + fz * oz + rz * ox, y: s.y, yaw, crouch };
       this.menuOps.push(op);
