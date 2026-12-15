@@ -65,7 +65,7 @@ Wenn ein Browser die Maussperre (Pointer Lock) blockiert, etwa in eingebetteten 
 - **First-Person-Arme** mit geformten Ärmeln, Bündchen und Handschuhen mit Fingern, die Griff und Handschutz umschließen.
 - **Gescannte Waffen:** Repetier-Scharfschützengewehr und Dienstpistole sind echte Scans; die übrigen Waffen haben Polymer- und spiegelnde Metalloberflächen. Die Waffe in der Hand wird von einer Studio-Umgebung, einem Glanz- und einem Kantenlicht beleuchtet, damit Stahl und Aluminium sichtbar glänzen.
 
-- **Grafikstufen** LOW / MEDIUM / HIGH / ULTRA (Settings → Video). Desktop startet auf ULTRA, Tablets auf HIGH. „Auto resolution“ senkt bei Bedarf die Renderauflösung und schaltet notfalls eine Stufe herunter, damit das Spiel flüssig bleibt.
+- **Grafikstufen** LOW / MEDIUM / HIGH / ULTRA (Settings → Video). Desktop startet auf ULTRA, Tablets auf HIGH. Jede Stufe rendert in voller Bildschirmauflösung (bis 2×, also immer scharf); niedrigere Stufen sparen über kleinere Texturen und weniger Effekte. „Auto quality“ schaltet eine Stufe herunter, wenn das Spiel länger ruckelt.
 - Physikalischer Himmel mit Wolken, bildbasierte Beleuchtung, Nebel, weiche mitlaufende Schatten, Ambient Occlusion, Bloom, Farbkorrektur und Kantenglättung.
 - Detaillierte Oberflächen (Normal- und Rauheitskarten, auf ULTRA in 1024er-Auflösung), Kanten mit abgerundeter Lichtkante, Gebäudefassaden mit Fenstern, Gras und Bäume im Wind, Pfützen.
 - ULTRA: echte Bildschirmraum-Spiegelungen (SSR) auf Böden, Pfützen, Autolack und Glas; Lichtstrahlen (God Rays), wenn man in Richtung Sonne schaut.

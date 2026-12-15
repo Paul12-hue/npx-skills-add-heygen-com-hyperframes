@@ -57,7 +57,7 @@ function toast(text) {
 class App {
   constructor() {
     this.canvas = $('gl');
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !MOBILE, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !MOBILE || PHONE, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;

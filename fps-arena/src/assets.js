@@ -234,7 +234,7 @@ function loadModel(id) {
     g.scene.traverse((o) => {
       if (!o.isMesh) return;
       const m = o.material;
-      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (m[k]) { m[k].anisotropy = 4; if (MOBILE) shrinkTex(m[k], k === 'map' || hiQ() ? 512 : 256); }
+      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (m[k]) { m[k].anisotropy = 4; const cap = texCap(k); if (cap) shrinkTex(m[k], cap); }
       if (/glass/i.test(m.name)) { m.transparent = true; m.opacity = 0.35; m.depthWrite = false; m.roughness = 0.05; }
     });
     modelReady.set(id, g);
@@ -248,6 +248,13 @@ function loadModel(id) {
 // Dozens of them exceed a mobile tab's memory and the browser silently kills the page, so shrink them on load.
 const hiQ = () => Assets.quality === 'high' || Assets.quality === 'ultra';
 const shrunk = new WeakSet();
+// texture size per graphics level: lower levels get smaller textures (the picture itself stays sharp)
+function texCap(kind) {
+  const q = Assets.quality, colour = kind === 'map';
+  if (q === 'low') return colour ? 512 : 256;
+  if (q === 'medium') return colour ? 512 : MOBILE ? 256 : 512;
+  return MOBILE ? 512 : 0;
+}
 function shrinkTex(t, cap) {
   const im = t && t.image;
   if (!im || shrunk.has(t) || !(im.width > cap)) return;

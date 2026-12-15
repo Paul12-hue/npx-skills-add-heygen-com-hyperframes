@@ -132,16 +132,17 @@ export class Graphics {
   get post() { return this.quality === 'high' || this.quality === 'ultra'; }
 
   basePixelRatio() {
+    // Sharpness does not depend on the quality level: every level renders at the screen's own resolution
+    // (up to 2x). Lower levels save work through smaller textures and fewer effects instead. Only phones and
+    // tablets on HIGH/ULTRA, where the full post-processing chain runs per pixel, stop at 1.5x.
     const dpr = window.devicePixelRatio || 1;
     const q = this.quality;
-    // tablets and phones: a retina iPad at 2x renders 5.6 million pixels per pass - far too many for its GPU
-    const cap = MOBILE ? (q === 'ultra' ? 1.5 : q === 'high' ? 1.25 : 1) : q === 'ultra' ? 2 : q === 'high' ? 1.75 : q === 'medium' ? 1.25 : 1;
-    const base = Math.min(dpr, cap) * (q === 'low' ? 0.75 : 1);
-    return base;
+    const cap = MOBILE && (q === 'high' || q === 'ultra') ? 1.5 : 2;
+    return Math.min(dpr, cap);
   }
 
   applyPixelRatio() {
-    const pr = this.basePixelRatio() * (settings.autoRes ? this.resScale : 1);
+    const pr = this.basePixelRatio();
     this.renderer.setPixelRatio(pr);
     if (this.composer) this.composer.setPixelRatio(pr);
     const w = window.innerWidth, h = window.innerHeight;
@@ -254,23 +255,19 @@ export class Graphics {
     if (opts.warm !== undefined) u.warm.value = opts.warm;
   }
 
-  // dt in seconds of the last frame (real time) for automatic resolution
+  // Automatic quality: if the frame rate stays low, step the graphics level down (smaller textures, fewer
+  // effects) instead of lowering the resolution, so the picture stays sharp. dt = real seconds of the last frame.
   autoResolution(realDt) {
     if (!settings.autoRes) return;
     this.frameMs += (realDt * 1000 - this.frameMs) * 0.05;
     this.adjustT -= realDt;
     if (this.adjustT > 0) return;
-    this.adjustT = 1.2;
-    let s = this.resScale;
-    if (this.frameMs > 21) s = Math.max(0.5, s - 0.08); // below ~48 fps
-    else if (this.frameMs < 15.5) s = Math.min(1, s + 0.05); // comfortably above 60 fps
-    if (Math.abs(s - this.resScale) > 0.001) { this.resScale = s; this.applyPixelRatio(); }
-    // still too slow at the lowest resolution: step the preset down for this session
-    this.slowT = s <= 0.5 && this.frameMs > 30 ? (this.slowT || 0) + 1.2 : 0;
-    if (this.slowT > 5 && this.quality !== 'low') {
+    this.adjustT = 1;
+    this.slowT = this.frameMs > 28 ? (this.slowT || 0) + 1 : 0; // below ~35 fps
+    if (this.slowT >= 5 && this.quality !== 'low') {
       const order = ['low', 'medium', 'high', 'ultra'];
       const next = order[Math.max(0, order.indexOf(this.quality) - 1)];
-      this.slowT = 0;
+      this.slowT = 0; this.frameMs = 16;
       this.onDowngrade?.(next);
     }
   }

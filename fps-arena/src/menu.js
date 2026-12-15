@@ -205,7 +205,7 @@ export class Menu {
     if (!pv) {
       const canvas = $(canvasId);
       const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-      r.setPixelRatio(MOBILE ? 1 : Math.min(2, window.devicePixelRatio));
+      r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
       r.setSize(640, 360, false);
       r.outputColorSpace = THREE.SRGBColorSpace;
       r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -306,7 +306,7 @@ export class Menu {
         break;
       case 'video':
         choice('Graphics quality', [['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH'], ['ultra', 'ULTRA']], () => settings.quality, (v) => { settings.quality = v; });
-        toggle('Auto resolution (keeps the frame rate smooth)', () => settings.autoRes, (v) => { settings.autoRes = v; });
+        toggle('Auto quality (lowers textures and effects if it stutters)', () => settings.autoRes, (v) => { settings.autoRes = v; });
         toggle('Show FPS counter', () => settings.showFps, (v) => { settings.showFps = v; });
         body.appendChild(el('div', 'set-note', 'ULTRA: physically based sky lighting, ambient occlusion, bloom, sharp dynamic shadows, film grade and SMAA. HIGH drops ambient occlusion to half resolution, MEDIUM turns post effects off, LOW also disables shadows. Shadow changes apply on the next match.'));
         break;
