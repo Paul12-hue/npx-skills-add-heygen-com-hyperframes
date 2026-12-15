@@ -1,4 +1,5 @@
 // Procedural canvas textures and the world material palette.
+import { MOBILE } from './device.js';
 import * as THREE from 'three';
 
 let seed = 1337;
@@ -222,7 +223,7 @@ const RELIEF = {
 // paint a pattern at TEX_RES (painters are written for a 256 base canvas), plus fine grain and weathering
 function paintCanvas(pattern, color, opts) {
   const base = opts.size || 256;
-  const res = Math.min(1024, Math.round(base * TEX_RES / 256));
+  const res = Math.min(MOBILE ? 512 : 1024, Math.round(base * TEX_RES / 256));
   seed = 1000 + (color % 9973);
   const [c, g] = canvas(res);
   g.save(); g.scale(res / base, res / base);

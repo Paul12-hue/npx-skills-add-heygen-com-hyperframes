@@ -101,11 +101,14 @@ export class TouchControls {
     document.addEventListener('gesturestart', (e) => e.preventDefault());
     document.addEventListener('dblclick', (e) => e.preventDefault());
     this.applySettings();
+    window.addEventListener('resize', () => this.applySettings());
   }
 
   applySettings() {
     const t = settings.touch;
-    this.root.style.setProperty('--ts', String(t.buttonScale));
+    // the layout is sized for a tablet (~760px tall); a phone in landscape (~390px) gets proportionally smaller buttons
+    const fit = Math.max(0.62, Math.min(1, window.innerHeight / 760));
+    this.root.style.setProperty('--ts', String(t.buttonScale * fit));
     this.root.style.setProperty('--to', String(t.opacity));
     this.root.classList.toggle('no-left-fire', !t.leftFire);
     this.root.classList.toggle('simple', !!t.simple);

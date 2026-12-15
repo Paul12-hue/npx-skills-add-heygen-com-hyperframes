@@ -190,8 +190,9 @@ export const Assets = {
     this._soldierP = (async () => {
       try {
         const gltf = await loader.loadAsync(BASE + 'models/soldier.json');
+        if (MOBILE) gltf.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (m[k]) shrinkTex(m[k], 512); });
         const tl = new THREE.TextureLoader();
-        const load = (f) => tl.loadAsync(BASE + 'models/' + f).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t; }).catch(() => null);
+        const load = (f) => tl.loadAsync(BASE + 'models/' + f).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; if (MOBILE) shrinkTex(t, 512); return t; }).catch(() => null);
         const [a, b] = await Promise.all([load('soldier_a.webp'), load('soldier_b.webp')]);
         this.soldier = { gltf, maps: { a, b } };
       } catch (e) { console.warn('soldier model unavailable', e); this.soldier = null; }
@@ -233,7 +234,7 @@ function loadModel(id) {
     g.scene.traverse((o) => {
       if (!o.isMesh) return;
       const m = o.material;
-      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (m[k]) m[k].anisotropy = 4;
+      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (m[k]) { m[k].anisotropy = 4; if (MOBILE) shrinkTex(m[k], k === 'map' || hiQ() ? 512 : 256); }
       if (/glass/i.test(m.name)) { m.transparent = true; m.opacity = 0.35; m.depthWrite = false; m.roughness = 0.05; }
     });
     modelReady.set(id, g);
@@ -241,6 +242,23 @@ function loadModel(id) {
   }).catch((e) => { console.warn('model unavailable', id, e); return null; });
   modelCache.set(id, p);
   return p;
+}
+
+// Phones and tablets: the scanned models ship 1024px maps (about 5.6 MB of GPU memory each with mipmaps).
+// Dozens of them exceed a mobile tab's memory and the browser silently kills the page, so shrink them on load.
+const hiQ = () => Assets.quality === 'high' || Assets.quality === 'ultra';
+const shrunk = new WeakSet();
+function shrinkTex(t, cap) {
+  const im = t && t.image;
+  if (!im || shrunk.has(t) || !(im.width > cap)) return;
+  shrunk.add(t);
+  const c = document.createElement('canvas');
+  c.width = cap; c.height = Math.max(1, Math.round(cap * im.height / im.width));
+  const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(im, 0, 0, c.width, c.height);
+  if (typeof im.close === 'function') im.close();
+  t.image = c; t.needsUpdate = true;
 }
 
 function loadImage(url) {

@@ -1,5 +1,5 @@
 // Application bootstrap: renderer, menu background, match lifecycle, pointer lock, main loop.
-import { MOBILE } from './device.js';
+import { MOBILE, PHONE } from './device.js';
 import * as THREE from 'three';
 import { settings, saveSettings } from './settings.js';
 import { input } from './input.js';
@@ -20,6 +20,40 @@ import { TEAM_COLORS } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 
+// Crash guard: a mobile browser that runs out of memory kills the tab without any error. A flag is set
+// while the menu or a match is loading and cleared once it has run for a while; if it is still set on the
+// next start, the page died, so start one graphics level lower.
+const BOOT_KEY = 'arena-boot-v1';
+let bootTimer = 0;
+function markBoot(phase, okAfter) {
+  if (!MOBILE) return;
+  try { localStorage.setItem(BOOT_KEY, phase); } catch (e) { return; }
+  clearTimeout(bootTimer);
+  bootTimer = setTimeout(() => { try { localStorage.removeItem(BOOT_KEY); } catch (e) { /* ignore */ } }, okAfter);
+}
+// a normal close or reload is not a crash
+if (MOBILE && typeof window !== 'undefined') window.addEventListener('pagehide', () => { try { localStorage.removeItem(BOOT_KEY); } catch (e) { /* ignore */ } });
+function bootGuard() {
+  if (!MOBILE) return null;
+  let prev = null;
+  try { prev = localStorage.getItem(BOOT_KEY); } catch (e) { return null; }
+  if (!prev) return null;
+  const order = ['ultra', 'high', 'medium', 'low'];
+  const i = order.indexOf(settings.quality);
+  if (i < 0 || i >= order.length - 1) return null;
+  settings.quality = order[i + 1]; settings.autoRes = true; saveSettings();
+  return 'Das Spiel wurde beim letzten Start vom Browser beendet (zu wenig Speicher). Grafik auf ' + settings.quality.toUpperCase() + ' gesenkt.';
+}
+function toast(text) {
+  const d = document.createElement('div');
+  d.textContent = text;
+  d.style.cssText = 'position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:9999;width:max-content;max-width:min(560px,90vw);box-sizing:border-box;padding:10px 16px;border-radius:10px;background:rgba(20,22,26,.9);color:#fff;font:600 13px/1.4 system-ui,sans-serif;text-align:center;pointer-events:none;transition:opacity .6s';
+  document.body.appendChild(d);
+  // stays until the first tap or key press (a slow phone may still be loading when it appears)
+  const close = () => { d.style.opacity = '0'; setTimeout(() => d.remove(), 700); };
+  setTimeout(() => { window.addEventListener('pointerdown', close, { once: true }); window.addEventListener('keydown', close, { once: true }); }, 1500);
+}
+
 class App {
   constructor() {
     this.canvas = $('gl');
@@ -35,6 +69,11 @@ class App {
       settings.quality = q; this.applySettings();
       if (this.hud) this.hud.message('GRAPHICS LOWERED TO ' + q.toUpperCase() + ' FOR A SMOOTH FRAME RATE', 'info');
     };
+    // first run: desktops start on ULTRA, tablets on HIGH, phones on MEDIUM (auto resolution keeps it smooth).
+    // Set before the menu world is built, or a phone builds it once at full size and runs out of memory.
+    if (!settings.gfxV2) { settings.gfxV2 = true; settings.quality = PHONE ? 'medium' : MOBILE ? 'high' : 'ultra'; settings.autoRes = true; saveSettings(); }
+    this.crashNote = bootGuard();
+    markBoot('menu', 15000);
     this.applySettings();
     this.viewmodel = new ViewModel(this.renderer);
     this.hud = new HUD();
@@ -49,10 +88,7 @@ class App {
     this.softLock = false;
     this.touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0);
     this.touchUI = new TouchControls(this);
-    if (!settings.gfxV2) {
-      // graphics overhaul: desktops start on ULTRA, tablets on HIGH (same lighting, lighter AO/AA); auto resolution keeps it smooth
-      settings.gfxV2 = true; settings.quality = this.touch ? 'high' : 'ultra'; settings.autoRes = true; saveSettings(); this.applySettings();
-    }
+    if (this.crashNote) toast(this.crashNote);
     if (this.touch) { document.body.classList.add('touch'); $('click-to-play').textContent = 'TAP TO PLAY'; }
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -80,8 +116,24 @@ class App {
     this.resize();
   }
 
+  // Phones: the menu, help card and HUD are laid out for tablet/desktop screens. On a small screen each is laid
+  // out at a larger virtual size and scaled down as a whole, so nothing is cut off (touch buttons keep real size).
+  fitUI() {
+    const w = window.innerWidth, h = window.innerHeight;
+    const fit = (el, minH, minW) => {
+      if (!el) return;
+      const s = Math.min(1, h / minH, w / minW);
+      if (s >= 0.999) { el.style.transform = el.style.width = el.style.height = el.style.right = el.style.bottom = ''; return; }
+      Object.assign(el.style, { transformOrigin: '0 0', transform: `scale(${s})`, width: w / s + 'px', height: h / s + 'px', right: 'auto', bottom: 'auto' });
+    };
+    fit($('menu'), 720, 1100);
+    fit($('hud'), 540, 820);
+    fit(document.querySelector('.t-helpbox'), 620, 900);
+  }
+
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
+    this.fitUI();
     this.gfx.applyPixelRatio();
     if (this.menuCam) { this.menuCam.aspect = w / h; this.menuCam.updateProjectionMatrix(); }
     if (this.game) this.game.resize(w, h);
@@ -138,6 +190,9 @@ class App {
     $('end-screen').classList.remove('show');
     const lt = $('loading-text');
     lt.textContent = 'LOADING ASSETS…';
+    markBoot('match', 20000);
+    // mobile: free the menu world before loading the match, so both never sit in memory together
+    if (MOBILE && this.menuWorld) { this.menuScene.remove(this.menuWorld.group); this.menuWorld.dispose(); this.menuWorld = null; }
     try {
       await Assets.prepare(settings.play.map, settings.quality, (f) => { lt.textContent = `LOADING ASSETS ${Math.round(f * 100)}%`; });
     } catch (e) { console.warn(e); }

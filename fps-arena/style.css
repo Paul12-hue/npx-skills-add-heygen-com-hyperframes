@@ -309,7 +309,7 @@ body.touch .screen, body.touch .menu-scroll, body.touch #set-body, body.touch #w
 .t-nade { --s: 70px; right: calc(34px * var(--ts)); bottom: calc(272px * var(--ts)); }
 .t-swap { --s: 70px; right: calc(250px * var(--ts)); bottom: calc(244px * var(--ts)); }
 #touch .t-small { --s: 52px; top: 14px; bottom: auto; }
-.t-pause { right: 16px; } .t-help { right: 78px; } .t-score { right: 140px; }
+.t-pause { right: 16px; } .t-help { right: calc(16px + 62px * var(--ts)); } .t-score { right: calc(16px + 124px * var(--ts)); }
 #touch .t-small svg { width: 50%; height: 50%; }
 /* move stick: rests bottom-left, jumps to where the thumb lands */
 .t-stick { position: absolute; left: calc(170px * var(--ts)); top: calc(100% - 170px * var(--ts)); width: calc(150px * var(--ts)); height: calc(150px * var(--ts)); transform: translate(-50%, -50%); pointer-events: none; opacity: calc(var(--to) * 0.8); }
@@ -327,7 +327,7 @@ body.touch .screen, body.touch .menu-scroll, body.touch #set-body, body.touch #w
 .t-look-hint { position: absolute; right: 26%; top: 46%; font-size: 12px; font-weight: 800; letter-spacing: 2px; color: rgba(255,255,255,0.35); pointer-events: none; text-shadow: 0 1px 3px #000; }
 /* help overlay */
 .t-helpbox { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(5,7,10,0.78); backdrop-filter: blur(6px); z-index: 2; }
-.t-help-card { width: min(920px, 92vw); max-height: 92vh; overflow: auto; padding: 26px 30px; background: rgba(18,21,27,0.96); border: 1px solid var(--line); border-radius: 14px; }
+.t-help-card { width: min(920px, 92%); max-height: calc(100% - 24px); overflow: auto; padding: 26px 30px; background: rgba(18,21,27,0.96); border: 1px solid var(--line); border-radius: 14px; }
 .t-help-card h2 { margin: 0 0 14px; font-size: 28px; font-style: italic; letter-spacing: 6px; color: var(--accent); }
 .t-help-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .t-help-grid > div { padding: 12px 14px; background: rgba(255,255,255,0.05); border-radius: 10px; font-size: 15px; line-height: 1.45; color: #d6dbe2; }

@@ -31,6 +31,12 @@ npm run build                   # oder: node build.mjs  →  dist/index.html + d
 | Scoreboard | Tab |
 | Pause | Esc / P |
 
+## Handy
+
+- **Speicher:** Handy-Browser beenden einen Tab ohne Fehlermeldung, wenn ihm der Speicher ausgeht. Deshalb werden Modell- und Oberflächentexturen auf Handys und Tablets auf höchstens 512 px verkleinert (Menü vorher ca. 430 MB Texturen, jetzt ca. 30–110 MB). Beim Start eines Einsatzes wird die Menü-Welt vor dem Laden freigegeben.
+- **Grafikstufe:** Handys starten auf MEDIUM, Tablets auf HIGH. Wird das Spiel beim Laden vom Browser beendet, startet es beim nächsten Mal automatisch eine Stufe niedriger und sagt das an.
+- **Layout:** Menü, Hilfe und HUD werden auf kleinen Bildschirmen als Ganzes verkleinert; die Touch-Knöpfe passen sich der Bildschirmhöhe an.
+
 ## iPad / Touch
 
 Auf iPad und anderen Touch-Geräten erscheinen automatisch Bildschirm-Steuerelemente. Am besten im Querformat spielen.
